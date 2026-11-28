@@ -1,0 +1,25 @@
+export const colors = {
+  primary: '#FF3D71',
+  primaryPressed: '#E12D5E',
+  secondary: '#C026D3',
+  accent: '#FF7EB3',
+  background: '#0D0B12',
+  surface: '#191520',
+  surfaceSecondary: '#241C29',
+  surfaceElevated: '#2D2334',
+  surfaceGlass: 'rgba(25, 21, 32, 0.84)',
+  border: 'rgba(255, 255, 255, 0.08)',
+  borderStrong: 'rgba(255, 255, 255, 0.16)',
+  borderGlow: 'rgba(255, 61, 113, 0.42)',
+  textPrimary: '#FFFFFF',
+  textSecondary: '#B8AEBB',
+  textMuted: '#7E7385',
+  success: '#22C55E',
+  warning: '#F59E0B',
+  danger: '#EF4444',
+  overlayDark: 'rgba(13, 11, 18, 0.72)',
+  glowPrimary: 'rgba(255, 61, 113, 0.24)',
+  glowSecondary: 'rgba(192, 38, 211, 0.22)',
+} as const;
+
+export type ColorToken = keyof typeof colors;

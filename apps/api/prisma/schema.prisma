@@ -1,0 +1,841 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  BANNED
+  PENDING_VERIFICATION
+  PENDING_DELETION
+  DELETED
+}
+
+enum UserRole {
+  USER
+  MODERATOR
+  ADMIN
+}
+
+enum VerificationStatus {
+  UNVERIFIED
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum GenderIdentity {
+  WOMAN
+  MAN
+  NON_BINARY
+  TRANS_WOMAN
+  TRANS_MAN
+  PREFER_NOT_TO_SAY
+}
+
+enum DatingIntent {
+  LONG_TERM
+  MEANINGFUL_DATING
+  CASUAL_CONNECTIONS
+  NEW_FRIENDS
+  VOICE_AND_VIBE
+}
+
+enum CallStatus {
+  SEARCHING
+  INVITED
+  ACTIVE
+  ENDED
+  CANCELLED
+}
+
+enum RoomRole {
+  HOST
+  MODERATOR
+  SPEAKER
+  LISTENER
+}
+
+enum RoomStatus {
+  SCHEDULED
+  LIVE
+  ENDED
+}
+
+enum MessageType {
+  TEXT
+  VOICE_NOTE
+  STICKER
+  SYSTEM
+}
+
+enum RequestStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+}
+
+enum ReportStatus {
+  OPEN
+  SUBMITTED
+  UNDER_REVIEW
+  INVESTIGATING
+  ACTION_TAKEN
+  RESOLVED
+  DISMISSED
+  CLOSED
+}
+
+enum AdminRoleCode {
+  SUPER_ADMIN
+  OPERATIONS_ADMIN
+  MODERATOR
+  SUPPORT_AGENT
+  FINANCE_ADMIN
+}
+
+enum CaseSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  ESCALATED
+  RESOLVED
+  CLOSED
+}
+
+enum CampaignStatus {
+  DRAFT
+  SCHEDULED
+  SENT
+  CANCELLED
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELLED
+  EXPIRED
+  PAST_DUE
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+model User {
+  id                 String        @id @default(uuid()) @db.Uuid
+  countryCode        String        @map("country_code") @db.VarChar(8)
+  phoneNumber        String        @map("phone_number") @db.VarChar(20)
+  phoneE164          String        @unique @map("phone_e164") @db.VarChar(28)
+  role               UserRole      @default(USER)
+  status             AccountStatus @default(ACTIVE)
+  birthYear          Int?          @map("birth_year")
+  isAgeConfirmed     Boolean       @default(false) @map("is_age_confirmed")
+  refreshTokenHash   String?       @map("refresh_token_hash")
+  lastActiveAt       DateTime?     @map("last_active_at")
+  deletionRequestedAt DateTime?    @map("deletion_requested_at")
+  createdAt          DateTime      @default(now()) @map("created_at")
+  updatedAt          DateTime      @updatedAt @map("updated_at")
+
+  profile             Profile?
+  preferences         UserPreference?
+  sentLikes           Like[]               @relation("LikesGiven")
+  receivedLikes       Like[]               @relation("LikesReceived")
+  sentPasses          Pass[]               @relation("PassesGiven")
+  receivedPasses      Pass[]               @relation("PassesReceived")
+  matchesAsA          Match[]              @relation("MatchUserA")
+  matchesAsB          Match[]              @relation("MatchUserB")
+  connectionsAsA      Connection[]         @relation("ConnectionUserA")
+  connectionsAsB      Connection[]         @relation("ConnectionUserB")
+  blocksInitiated     Block[]              @relation("BlocksInitiated")
+  blocksReceived      Block[]              @relation("BlocksReceived")
+  reportsFiled        Report[]             @relation("ReportsFiled")
+  reportsAgainst      Report[]             @relation("ReportsAgainst")
+  callParticipations  CallParticipant[]
+  hostedRooms         Room[]               @relation("RoomHost")
+  roomMemberships     RoomMember[]
+  sentMessages        Message[]            @relation("MessagesSent")
+  sentRequests        MessageRequest[]     @relation("RequestsSent")
+  receivedRequests    MessageRequest[]     @relation("RequestsReceived")
+  subscriptions       Subscription[]
+  payments            Payment[]
+  wallet              Wallet?
+  notifications       Notification[]
+  moderationReceived  ModerationAction[]   @relation("ModerationTarget")
+  moderationIssued    ModerationAction[]   @relation("ModerationActor")
+  verificationRecords VerificationRecord[]
+  auditLogs           AuditLog[]
+
+  @@index([status])
+  @@map("users")
+}
+
+model Profile {
+  id                 String             @id @default(uuid()) @db.Uuid
+  userId             String             @unique @map("user_id") @db.Uuid
+  displayName        String             @map("display_name") @db.VarChar(50)
+  username           String             @unique @db.VarChar(30)
+  bio                String             @default("") @db.VarChar(300)
+  genderIdentity     GenderIdentity?    @map("gender_identity")
+  languages          String[]           @default(["English"])
+  city               String?            @db.VarChar(80)
+  verificationStatus VerificationStatus @default(UNVERIFIED) @map("verification_status")
+  onboardingComplete Boolean            @default(false) @map("onboarding_complete")
+  createdAt          DateTime           @default(now()) @map("created_at")
+  updatedAt          DateTime           @updatedAt @map("updated_at")
+
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  photos    ProfilePhoto[]
+  prompts   ProfilePrompt[]
+  interests UserInterest[]
+
+  @@index([city])
+  @@map("profiles")
+}
+
+model ProfilePhoto {
+  id        String   @id @default(uuid()) @db.Uuid
+  profileId String   @map("profile_id") @db.Uuid
+  objectKey String   @map("object_key")
+  url       String
+  position  Int      @default(0)
+  isPrimary Boolean  @default(false) @map("is_primary")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, position])
+  @@index([profileId])
+  @@map("profile_photos")
+}
+
+model ProfilePrompt {
+  id        String   @id @default(uuid()) @db.Uuid
+  profileId String   @map("profile_id") @db.Uuid
+  question  String   @db.VarChar(160)
+  answer    String   @db.VarChar(300)
+  position  Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId])
+  @@map("profile_prompts")
+}
+
+model UserPreference {
+  id                        String           @id @default(uuid()) @db.Uuid
+  userId                    String           @unique @map("user_id") @db.Uuid
+  datingPreferences         GenderIdentity[] @default([]) @map("dating_preferences")
+  datingIntent              DatingIntent?    @map("dating_intent")
+  minAge                    Int              @default(18) @map("min_age")
+  maxAge                    Int              @default(45) @map("max_age")
+  maxDistanceKm             Int              @default(50) @map("max_distance_km")
+  preferredLanguages        String[]         @default([]) @map("preferred_languages")
+  enableApproximateLocation Boolean          @default(false) @map("enable_approximate_location")
+  showAge                   Boolean          @default(false) @map("show_age")
+  showGender                Boolean          @default(false) @map("show_gender")
+  showApproximateDistance   Boolean          @default(false) @map("show_approximate_distance")
+  showOnlineStatus          Boolean          @default(false) @map("show_online_status")
+  allowMessageRequests      Boolean          @default(true) @map("allow_message_requests")
+  readReceipts              Boolean          @default(true) @map("read_receipts")
+  notificationsEnabled      Boolean          @default(false) @map("notifications_enabled")
+  createdAt                 DateTime         @default(now()) @map("created_at")
+  updatedAt                 DateTime         @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_preferences")
+}
+
+model Interest {
+  id        String   @id @default(uuid()) @db.Uuid
+  slug      String   @unique @db.VarChar(60)
+  name      String   @unique @db.VarChar(60)
+  category  String   @default("general") @db.VarChar(40)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  users UserInterest[]
+
+  @@map("interests")
+}
+
+model UserInterest {
+  profileId  String   @map("profile_id") @db.Uuid
+  interestId String   @map("interest_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  profile  Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  interest Interest @relation(fields: [interestId], references: [id], onDelete: Cascade)
+
+  @@id([profileId, interestId])
+  @@map("user_interests")
+}
+
+model Like {
+  id          String   @id @default(uuid()) @db.Uuid
+  fromUserId  String   @map("from_user_id") @db.Uuid
+  toUserId    String   @map("to_user_id") @db.Uuid
+  isSuperLike Boolean  @default(false) @map("is_super_like")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  fromUser User @relation("LikesGiven", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUser   User @relation("LikesReceived", fields: [toUserId], references: [id], onDelete: Cascade)
+
+  @@unique([fromUserId, toUserId])
+  @@index([toUserId])
+  @@map("likes")
+}
+
+model Pass {
+  id         String   @id @default(uuid()) @db.Uuid
+  fromUserId String   @map("from_user_id") @db.Uuid
+  toUserId   String   @map("to_user_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  fromUser User @relation("PassesGiven", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUser   User @relation("PassesReceived", fields: [toUserId], references: [id], onDelete: Cascade)
+
+  @@unique([fromUserId, toUserId])
+  @@index([fromUserId])
+  @@map("passes")
+}
+
+model Match {
+  id          String    @id @default(uuid()) @db.Uuid
+  userAId     String    @map("user_a_id") @db.Uuid
+  userBId     String    @map("user_b_id") @db.Uuid
+  isActive    Boolean   @default(true) @map("is_active")
+  unmatchedAt DateTime? @map("unmatched_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  userA    User      @relation("MatchUserA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB    User      @relation("MatchUserB", fields: [userBId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@unique([userAId, userBId])
+  @@index([userAId])
+  @@index([userBId])
+  @@map("matches")
+}
+
+model Connection {
+  id        String   @id @default(uuid()) @db.Uuid
+  userAId   String   @map("user_a_id") @db.Uuid
+  userBId   String   @map("user_b_id") @db.Uuid
+  source    String   @default("match") @db.VarChar(30)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  userA User @relation("ConnectionUserA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB User @relation("ConnectionUserB", fields: [userBId], references: [id], onDelete: Cascade)
+
+  @@unique([userAId, userBId])
+  @@map("connections")
+}
+
+model Block {
+  id        String   @id @default(uuid()) @db.Uuid
+  blockerId String   @map("blocker_id") @db.Uuid
+  blockedId String   @map("blocked_id") @db.Uuid
+  reason    String?  @db.VarChar(200)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  blocker User @relation("BlocksInitiated", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("BlocksReceived", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+  @@map("blocks")
+}
+
+model Report {
+  id             String       @id @default(uuid()) @db.Uuid
+  reporterId     String       @map("reporter_id") @db.Uuid
+  reportedUserId String       @map("reported_user_id") @db.Uuid
+  category       String       @db.VarChar(60)
+  details        String?      @db.VarChar(1000)
+  status         ReportStatus @default(OPEN)
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+
+  reporter     User @relation("ReportsFiled", fields: [reporterId], references: [id], onDelete: Cascade)
+  reportedUser User @relation("ReportsAgainst", fields: [reportedUserId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@map("reports")
+}
+
+model Call {
+  id              String     @id @default(uuid()) @db.Uuid
+  livekitRoomName String     @unique @map("livekit_room_name")
+  mode            String     @default("video") @db.VarChar(20)
+  language        String     @default("English") @db.VarChar(40)
+  status          CallStatus @default(SEARCHING)
+  startedAt       DateTime?  @map("started_at")
+  endedAt         DateTime?  @map("ended_at")
+  createdAt       DateTime   @default(now()) @map("created_at")
+
+  participants CallParticipant[]
+
+  @@index([status])
+  @@map("calls")
+}
+
+model CallParticipant {
+  id         String    @id @default(uuid()) @db.Uuid
+  callId     String    @map("call_id") @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  accepted   Boolean   @default(false)
+  joinedAt   DateTime? @map("joined_at")
+  leftAt     DateTime? @map("left_at")
+  wantsMatch Boolean   @default(false) @map("wants_match")
+
+  call Call @relation(fields: [callId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([callId, userId])
+  @@map("call_participants")
+}
+
+model Room {
+  id              String     @id @default(uuid()) @db.Uuid
+  hostId          String     @map("host_id") @db.Uuid
+  title           String     @db.VarChar(120)
+  category        String     @db.VarChar(40)
+  language        String     @default("English") @db.VarChar(40)
+  livekitRoomName String     @unique @map("livekit_room_name")
+  status          RoomStatus @default(LIVE)
+  scheduledFor    DateTime?  @map("scheduled_for")
+  createdAt       DateTime   @default(now()) @map("created_at")
+  endedAt         DateTime?  @map("ended_at")
+
+  host    User         @relation("RoomHost", fields: [hostId], references: [id], onDelete: Cascade)
+  members RoomMember[]
+
+  @@index([status, category])
+  @@map("rooms")
+}
+
+model RoomMember {
+  id           String    @id @default(uuid()) @db.Uuid
+  roomId       String    @map("room_id") @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  role         RoomRole  @default(LISTENER)
+  handRaised   Boolean   @default(false) @map("hand_raised")
+  isMuted      Boolean   @default(false) @map("is_muted")
+  joinedAt     DateTime  @default(now()) @map("joined_at")
+  leftAt       DateTime? @map("left_at")
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, userId])
+  @@map("room_members")
+}
+
+model Message {
+  id        String      @id @default(uuid()) @db.Uuid
+  matchId   String      @map("match_id") @db.Uuid
+  senderId  String      @map("sender_id") @db.Uuid
+  type      MessageType @default(TEXT)
+  content   String
+  mediaUrl  String?     @map("media_url")
+  readAt    DateTime?   @map("read_at")
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  match  Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  sender User  @relation("MessagesSent", fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([matchId, createdAt])
+  @@map("messages")
+}
+
+model MessageRequest {
+  id         String        @id @default(uuid()) @db.Uuid
+  fromUserId String        @map("from_user_id") @db.Uuid
+  toUserId   String        @map("to_user_id") @db.Uuid
+  introText  String        @map("intro_text") @db.VarChar(400)
+  status     RequestStatus @default(PENDING)
+  createdAt  DateTime      @default(now()) @map("created_at")
+  updatedAt  DateTime      @updatedAt @map("updated_at")
+
+  fromUser User @relation("RequestsSent", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUser   User @relation("RequestsReceived", fields: [toUserId], references: [id], onDelete: Cascade)
+
+  @@unique([fromUserId, toUserId])
+  @@map("message_requests")
+}
+
+model Subscription {
+  id                 String             @id @default(uuid()) @db.Uuid
+  userId             String             @map("user_id") @db.Uuid
+  planCode           String             @map("plan_code") @db.VarChar(50)
+  provider           String             @db.VarChar(40)
+  providerSubId      String?            @unique @map("provider_sub_id")
+  status             SubscriptionStatus @default(ACTIVE)
+  currentPeriodStart DateTime           @map("current_period_start")
+  currentPeriodEnd   DateTime           @map("current_period_end")
+  createdAt          DateTime           @default(now()) @map("created_at")
+  updatedAt          DateTime           @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@map("subscriptions")
+}
+
+model Payment {
+  id                String        @id @default(uuid()) @db.Uuid
+  userId            String        @map("user_id") @db.Uuid
+  idempotencyKey    String        @unique @map("idempotency_key")
+  provider          String        @db.VarChar(40)
+  providerPaymentId String?       @unique @map("provider_payment_id")
+  amountMinor       Int           @map("amount_minor")
+  currency          String        @default("INR") @db.VarChar(10)
+  status            PaymentStatus @default(PENDING)
+  metadata          Json?
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("payments")
+}
+
+model Wallet {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @unique @map("user_id") @db.Uuid
+  balanceMinor Int      @default(0) @map("balance_minor")
+  currency     String   @default("INR") @db.VarChar(10)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions WalletTransaction[]
+
+  @@map("wallets")
+}
+
+model WalletTransaction {
+  id             String   @id @default(uuid()) @db.Uuid
+  walletId       String   @map("wallet_id") @db.Uuid
+  idempotencyKey String   @unique @map("idempotency_key")
+  amountMinor    Int      @map("amount_minor")
+  kind           String   @db.VarChar(30)
+  referenceId    String?  @map("reference_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  wallet Wallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+
+  @@index([walletId])
+  @@map("wallet_transactions")
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  type      String    @db.VarChar(50)
+  title     String    @db.VarChar(120)
+  body      String    @db.VarChar(300)
+  data      Json?
+  readAt    DateTime? @map("read_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+model ModerationAction {
+  id           String   @id @default(uuid()) @db.Uuid
+  targetUserId String   @map("target_user_id") @db.Uuid
+  actorUserId  String?  @map("actor_user_id") @db.Uuid
+  actionType   String   @map("action_type") @db.VarChar(50)
+  reason       String   @db.VarChar(500)
+  expiresAt    DateTime? @map("expires_at")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  targetUser User  @relation("ModerationTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+  actorUser  User? @relation("ModerationActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([targetUserId])
+  @@map("moderation_actions")
+}
+
+model VerificationRecord {
+  id         String             @id @default(uuid()) @db.Uuid
+  userId     String             @map("user_id") @db.Uuid
+  method     String             @db.VarChar(40)
+  status     VerificationStatus @default(PENDING)
+  notes      String?            @db.VarChar(300)
+  reviewedAt DateTime?          @map("reviewed_at")
+  createdAt  DateTime           @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("verification_records")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String?  @map("user_id") @db.Uuid
+  action     String   @db.VarChar(80)
+  resource   String   @db.VarChar(80)
+  resourceId String?  @map("resource_id")
+  metadata   Json?
+  ipAddress  String?  @map("ip_address") @db.VarChar(64)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([action])
+  @@map("audit_logs")
+}
+
+
+// ==================================================
+// ADMIN RBAC, MFA, SESSIONS & OPERATIONS MODELS
+// ==================================================
+
+model AdminRole {
+  id          String                @id @default(uuid()) @db.Uuid
+  code        AdminRoleCode         @unique
+  name        String                @db.VarChar(80)
+  description String?               @db.VarChar(250)
+  createdAt   DateTime              @default(now()) @map("created_at")
+  updatedAt   DateTime              @updatedAt @map("updated_at")
+
+  admins      AdminUser[]
+  permissions AdminRolePermission[]
+
+  @@map("admin_roles")
+}
+
+model AdminPermission {
+  id          String                @id @default(uuid()) @db.Uuid
+  key         String                @unique @db.VarChar(80)
+  description String?               @db.VarChar(200)
+  createdAt   DateTime              @default(now()) @map("created_at")
+
+  roles AdminRolePermission[]
+
+  @@map("admin_permissions")
+}
+
+model AdminRolePermission {
+  roleId       String @map("role_id") @db.Uuid
+  permissionId String @map("permission_id") @db.Uuid
+
+  role       AdminRole       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission AdminPermission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("admin_role_permissions")
+}
+
+model AdminUser {
+  id             String    @id @default(uuid()) @db.Uuid
+  email          String    @unique @db.VarChar(160)
+  fullName       String    @map("full_name") @db.VarChar(100)
+  passwordHash   String    @map("password_hash")
+  roleId         String    @map("role_id") @db.Uuid
+  isActive       Boolean   @default(true) @map("is_active")
+  failedAttempts Int       @default(0) @map("failed_attempts")
+  lockedUntil    DateTime? @map("locked_until")
+  lastLoginAt    DateTime? @map("last_login_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  role                  AdminRole              @relation(fields: [roleId], references: [id])
+  mfa                   AdminMFA?
+  sessions              AdminSession[]
+  loginAttempts         AdminLoginAttempt[]
+  assignedCases         ModerationCase[]       @relation("CaseAssignee")
+  assignedTickets       SupportTicket[]        @relation("TicketAssignee")
+  notificationCampaigns NotificationCampaign[] @relation("CampaignCreator")
+  activities            AdminActivity[]
+
+  @@index([roleId])
+  @@map("admin_users")
+}
+
+model AdminMFA {
+  id              String    @id @default(uuid()) @db.Uuid
+  adminId         String    @unique @map("admin_id") @db.Uuid
+  totpSecret      String    @map("totp_secret")
+  enabled         Boolean   @default(false)
+  backupCodeHashes String[] @default([]) @map("backup_code_hashes")
+  verifiedAt      DateTime? @map("verified_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  admin AdminUser @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@map("admin_mfa")
+}
+
+model AdminSession {
+  id               String    @id @default(uuid()) @db.Uuid
+  adminId          String    @map("admin_id") @db.Uuid
+  refreshTokenHash String    @map("refresh_token_hash")
+  deviceName       String?   @map("device_name") @db.VarChar(120)
+  ipAddress        String?   @map("ip_address") @db.VarChar(64)
+  rememberDevice   Boolean   @default(false) @map("remember_device")
+  revokedAt        DateTime? @map("revoked_at")
+  expiresAt        DateTime  @map("expires_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  admin AdminUser @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId, revokedAt])
+  @@map("admin_sessions")
+}
+
+model AdminLoginAttempt {
+  id        String   @id @default(uuid()) @db.Uuid
+  adminId   String?  @map("admin_id") @db.Uuid
+  email     String   @db.VarChar(160)
+  ipAddress String?  @map("ip_address") @db.VarChar(64)
+  success   Boolean
+  reason    String?  @db.VarChar(120)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  admin AdminUser? @relation(fields: [adminId], references: [id], onDelete: SetNull)
+
+  @@index([email, createdAt])
+  @@map("admin_login_attempts")
+}
+
+model ModerationCase {
+  id              String       @id @default(uuid()) @db.Uuid
+  reportId        String?      @unique @map("report_id") @db.Uuid
+  targetUserId    String       @map("target_user_id") @db.Uuid
+  assignedAdminId String?      @map("assigned_admin_id") @db.Uuid
+  severity        CaseSeverity @default(MEDIUM)
+  status          ReportStatus @default(SUBMITTED)
+  internalNotes   String?      @map("internal_notes")
+  resolution      String?      @db.VarChar(400)
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
+
+  assignedAdmin AdminUser?           @relation("CaseAssignee", fields: [assignedAdminId], references: [id], onDelete: SetNull)
+  evidences     ModerationEvidence[]
+  appeals       ModerationAppeal[]
+
+  @@index([status, severity])
+  @@map("moderation_cases")
+}
+
+model ModerationEvidence {
+  id           String   @id @default(uuid()) @db.Uuid
+  caseId       String   @map("case_id") @db.Uuid
+  evidenceType String   @map("evidence_type") @db.VarChar(50)
+  referenceId  String   @map("reference_id")
+  summary      String?  @db.VarChar(300)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  moderationCase ModerationCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId])
+  @@map("moderation_evidences")
+}
+
+model ModerationAppeal {
+  id          String       @id @default(uuid()) @db.Uuid
+  caseId      String?      @map("case_id") @db.Uuid
+  userId      String       @map("user_id") @db.Uuid
+  reason      String       @db.VarChar(1000)
+  status      TicketStatus @default(OPEN)
+  reviewNotes String?      @map("review_notes") @db.VarChar(400)
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  moderationCase ModerationCase? @relation(fields: [caseId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@map("moderation_appeals")
+}
+
+model SupportTicket {
+  id              String       @id @default(uuid()) @db.Uuid
+  userId          String?      @map("user_id") @db.Uuid
+  assignedAdminId String?      @map("assigned_admin_id") @db.Uuid
+  subject         String       @db.VarChar(160)
+  description     String       @db.VarChar(2000)
+  status          TicketStatus @default(OPEN)
+  priority        CaseSeverity @default(MEDIUM)
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
+
+  assignedAdmin AdminUser? @relation("TicketAssignee", fields: [assignedAdminId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@map("support_tickets")
+}
+
+model NotificationCampaign {
+  id              String         @id @default(uuid()) @db.Uuid
+  createdById     String         @map("created_by_id") @db.Uuid
+  title           String         @db.VarChar(120)
+  body            String         @db.VarChar(300)
+  segment         String         @default("all_users") @db.VarChar(60)
+  status          CampaignStatus @default(DRAFT)
+  scheduledFor    DateTime?      @map("scheduled_for")
+  sentAt          DateTime?      @map("sent_at")
+  targetCount     Int            @default(0) @map("target_count")
+  deliveredCount  Int            @default(0) @map("delivered_count")
+  createdAt       DateTime       @default(now()) @map("created_at")
+
+  createdBy AdminUser @relation("CampaignCreator", fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@map("notification_campaigns")
+}
+
+model PlatformSetting {
+  key         String   @id @db.VarChar(80)
+  value       Json
+  description String?  @db.VarChar(250)
+  updatedById String?  @map("updated_by_id") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("platform_settings")
+}
+
+model AdminActivity {
+  id           String   @id @default(uuid()) @db.Uuid
+  adminId      String   @map("admin_id") @db.Uuid
+  action       String   @db.VarChar(80)
+  targetEntity String   @map("target_entity") @db.VarChar(80)
+  targetId     String?  @map("target_id")
+  reason       String?  @db.VarChar(300)
+  beforeValue  Json?    @map("before_value")
+  afterValue   Json?    @map("after_value")
+  ipAddress    String?  @map("ip_address") @db.VarChar(64)
+  success      Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  admin AdminUser @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId, createdAt])
+  @@index([action])
+  @@map("admin_activities")
+}
