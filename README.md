@@ -1,103 +1,329 @@
-# ISHQYA — Random Video Chat & Social Discovery
+# ISHQYA 💜
+### Your next crush is one connection away.
 
-> **Tagline:** *Your next crush is one connection away.*  
-> **Category:** Dating · Social Discovery · Random Video Chat · Live Audio Rooms  
-> **Audience:** Adults 18+ (India-first, global-ready)
+**Meet. Chat. Flirt. Connect.**
 
-**ISHQYA** is a full-stack, startup-grade social discovery platform combining **1-on-1 Random Video Chat**, **Intentional Dating & Profile Discovery**, **Live Audio Rooms**, **Real-Time Private Messaging**, **AI-Assisted Icebreakers & Safety**, and a **Role-Based Admin & Trust Console**.
+ISHQYA is a next-generation social discovery platform designed to bring people closer through spontaneous conversations, meaningful connections, and real-time interactions.
+
+Whether someone is looking for a new friend, a romantic connection, a fun conversation, or simply someone to talk to, ISHQYA makes discovering people more natural and engaging.
+
+It brings together random video conversations, voice interactions, dating, social discovery, messaging, and live audio communities in one unified platform.
 
 ---
 
-## Monorepo Structure
+## ✨ What is ISHQYA?
+
+ISHQYA is more than a traditional dating app or random video chat application. It combines the excitement of meeting someone new with the ability to build meaningful connections over time.
+
+Users can discover profiles, connect with people through random video or voice conversations, build relationships, exchange messages, and participate in live audio rooms.
+
+**One platform. Multiple ways to connect.**
+
+## 🚀 Core Features
+
+### 🎥 ISHQYA Connect — Random Video Conversations
+- Discover and connect with new people through random video matching.
+- Real-time audio and video communication.
+- Interest- and preference-based matching.
+- Mute, camera controls, and camera switching.
+- Skip or move to the next connection.
+- Report and block functionality.
+- Connection status and call duration indicators.
+
+### 🎙️ Voice Connections
+- Meet people through spontaneous voice conversations.
+- Real-time voice communication.
+- Mutual consent before connecting.
+- Discover people without turning on your camera.
+
+### 💜 Discover & Match
+- Explore profiles and discover new people.
+- Like and match with people.
+- Interest-based recommendations.
+- Personalised discovery preferences.
+- Relationship intentions and profile details.
+
+### 💬 Real-Time Messaging
+- One-to-one conversations.
+- Match-based messaging.
+- Text messages and supported attachments.
+- Typing indicators and read receipts.
+- Message reactions.
+- User blocking and reporting.
+
+### 🔴 Live Audio Rooms
+- Join public and private audio rooms.
+- Create rooms and invite participants.
+- Host, co-host, moderator, speaker, and listener roles.
+- Raise-hand functionality.
+- Real-time reactions and room moderation.
+
+### 👤 Personal Profiles
+- Customisable profile and photos.
+- Bio, interests, and languages.
+- Relationship preferences.
+- Privacy and account settings.
+- Verification support.
+
+### 🔔 Notifications
+- New matches and likes.
+- Incoming messages.
+- Connection requests.
+- Live room notifications.
+- Important account updates.
+
+## 🛡️ Safety & Privacy
+
+ISHQYA is being designed with user safety and privacy as core product requirements.
+
+- 18+ platform eligibility and age assurance.
+- Report and block controls.
+- Moderation and abuse-report workflows.
+- Secure authentication and authorisation.
+- Privacy-conscious communication infrastructure.
+- No silent recording of private video calls.
+- Controlled administrative access.
+- Secure account deletion workflows.
+
+## 🧑‍💻 Technology Stack
+
+| Layer | Technology |
+|---|---|
+| Mobile Application | React Native, Expo, TypeScript |
+| Web Application | Next.js, React, TypeScript |
+| Admin Dashboard | Next.js, TypeScript |
+| Backend | NestJS, Node.js |
+| API Architecture | REST APIs |
+| Real-Time Communication | Socket.IO |
+| Video & Audio | LiveKit |
+| Database | PostgreSQL |
+| ORM | Prisma |
+| Caching & Queues | Redis |
+| UI Styling | Tailwind CSS |
+| File Storage | S3-compatible object storage |
+| Push Notifications | Firebase Cloud Messaging, APNs |
+| Deployment | Docker, Cloud Infrastructure |
+
+## 🏗️ System Architecture
+
+ISHQYA follows a modular architecture designed to support multiple client applications while maintaining a shared backend and data layer.
 
 ```text
+                  ISHQYA PLATFORM
+                         |
+          +--------------+--------------+
+          |              |              |
+      Mobile App      Web App       Admin Panel
+      React Native    Next.js        Next.js
+          |              |              |
+          +--------------+--------------+
+                         |
+                    NestJS API
+                         |
+       +-----------------+------------------+
+       |                 |                  |
+   PostgreSQL          Redis             Socket.IO
+   Prisma ORM        Cache/Queues       Real-Time Events
+       |                                    |
+       +----------------+-------------------+
+                        |
+                 LiveKit Infrastructure
+                  Video / Voice / Rooms
+```
+
+**Architecture principles:**
+- Shared backend for mobile and web applications.
+- Separate administrative authentication and permissions.
+- Modular backend domains for independent feature development.
+- PostgreSQL as the source of truth for persistent data.
+- Redis for transient state, caching, and queues.
+- LiveKit for real-time audio/video infrastructure.
+
+## 📁 Project Structure
+
+```text
+ishqya/
+│
 ├── apps/
-│   ├── mobile/          # Expo React Native (iOS & Android + Expo Router)
-│   ├── web/             # Next.js 15 User-Facing Web App (www.ishqya.com)
-│   ├── admin/           # Next.js 15 Admin & Trust Console (admin.ishqya.com)
-│   └── api/             # NestJS Modular Monolith + Prisma + Socket.IO + LiveKit
+│   ├── mobile/              # React Native mobile application
+│   ├── web/                 # User-facing web application
+│   ├── admin/               # Admin dashboard
+│   └── api/                 # NestJS backend
+│
+├── packages/
+│   ├── shared-types/        # Shared TypeScript types
+│   ├── validation/          # Shared validation schemas
+│   ├── config/              # Shared configurations
+│   └── ui/                  # Reusable UI components
+│
+├── infrastructure/
+│   ├── docker/
+│   └── scripts/
+│
 ├── docs/
-│   ├── ARCHITECTURE.md  # System & security architecture
-│   ├── API.md           # REST & Socket.IO API reference
-│   ├── DATABASE_ER.md   # Mermaid ER diagram (27+ normalized tables)
-│   ├── TESTING.md       # Test suites & verification guide
-│   └── DEPLOYMENT.md    # Production & EAS Build deployment guide
-├── .github/workflows/
-│   └── ci.yml           # CI pipeline for API, Admin, and Mobile
-├── docker-compose.yml   # Local PostgreSQL 16, Redis 7, and MinIO (S3)
-└── .env.example         # Environment variable template
+│   ├── architecture/
+│   ├── database/
+│   ├── api/
+│   ├── security/
+│   └── deployment/
+│
+├── README.md
+└── package.json
 ```
 
----
+## ⚙️ Getting Started
 
-## Tech Stack
+### Prerequisites
 
-| Layer | Technologies |
-| :--- | :--- |
-| **Mobile App** | React Native, Expo SDK 58, TypeScript, Expo Router, Reanimated, Gesture Handler, SVG, Zustand, TanStack Query, Socket.IO Client |
-| **Web App** | Next.js 15 (App Router), TypeScript, Tailwind CSS, TanStack Query, Zustand, Socket.IO Client, LiveKit React SDK |
-| **Admin Console** | Next.js 15 (App Router), TypeScript, Tailwind CSS, Recharts, React Hook Form, Zod, TanStack Query |
-| **Backend API** | Node.js 22, NestJS 11, TypeScript, REST, Socket.IO (`/chat`, `/video-chat`, `/rooms`), Helmet, Throttler |
-| **Database & Cache** | PostgreSQL 16, Prisma ORM, Redis 7 (`ioredis`) |
-| **Real-Time & Storage** | LiveKit (`livekit-server-sdk` + WebRTC), S3-Compatible Object Storage (`@aws-sdk/client-s3`) |
+Make sure you have the following installed:
 
----
+- Node.js (LTS)
+- npm or pnpm
+- PostgreSQL
+- Redis
+- Git
+- Docker (recommended)
 
-## Core Features
+### 1. Clone the Repository
 
-- **18+ Age Assurance & Passwordless OTP Auth**: Strict adult-only gate, rate-limited 6-digit OTPs hashed with SHA-256 in Redis, JWT access/refresh rotation.
-- **Privacy-First Profiles**: Sensitive attributes (`showAge`, `showGender`, `showApproximateDistance`, `showOnlineStatus`) are private by default.
-- **Discovery & Mutual Matching**: Ranked discovery feed excluding blocked/liked/passed users, with canonical mutual match creation (`Match`, `Connection`, `Notification`).
-- **Random Video Chat**: Language-matched Redis queue, mutual-accept invitation flow, and server-issued short-lived LiveKit WebRTC room tokens.
-- **Live Audio Rooms**: 8 community categories, `HOST` / `MODERATOR` / `SPEAKER` / `LISTENER` roles, raise-hand requests, and real-time room chat.
-- **Private Messaging & Safety**: Socket.IO real-time messaging, typing indicators, read receipts, message requests, unmatch, block, and report workflows.
-- **AI Assistance (Advisory Only)**: Tailored icebreakers, bio suggestions, and scam/solicitation safety checks.
-- **Admin & Trust Console**: Separate admin authentication with TOTP MFA, 5 RBAC roles (`Super Admin`, `Operations Admin`, `Moderator`, `Support Agent`, `Finance Admin`), privacy-strict call metadata, moderation workflows, idempotent refunds, analytics, and immutable audit logs.
-
----
-
-## Quick Start
-
-### 1. Environment & Infrastructure
 ```bash
-cp .env.example .env
-docker compose up -d
+git clone https://github.com/YOUR_USERNAME/ISHQYA.git
+cd ISHQYA
 ```
 
-### 2. Database Setup & Development Seed
+### 2. Install Dependencies
+
 ```bash
-cd apps/api
-npm install
-npx prisma migrate dev
-npx prisma generate
-npx ts-node prisma/seed.ts
+pnpm install
 ```
-> Default dev Super Admin seeded by `prisma/seed.ts`: `admin@ishqya.com` / `Admin@123456` (configure `DEV_ADMIN_EMAIL` / `DEV_ADMIN_PASSWORD` in `.env` to override).
 
-### 3. Run the Applications
-- **Backend API (`http://localhost:3000/api/v1`)**:
-  ```bash
-  cd apps/api && npm run start:dev
-  ```
-- **Main Web App (`http://localhost:3002`)**:
-  ```bash
-  cd apps/web && npm install --legacy-peer-deps && npm run dev
-  ```
-- **Admin Console (`http://localhost:3001`)**:
-  ```bash
-  cd apps/admin && npm install --legacy-peer-deps && npm run dev
-  ```
-- **Mobile App (`http://localhost:8081`)**:
-  ```bash
-  cd apps/mobile && npm install --legacy-peer-deps && npm run start
-  ```
+### 3. Configure Environment Variables
+
+Create the required `.env` files using the provided environment examples.
+
+Example configuration:
+
+```env
+DATABASE_URL="postgresql://user:password@localhost:5432/ishqya"
+REDIS_URL="redis://localhost:6379"
+
+JWT_SECRET="your-secure-secret"
+LIVEKIT_URL="your-livekit-url"
+LIVEKIT_API_KEY="your-livekit-api-key"
+LIVEKIT_API_SECRET="your-livekit-api-secret"
+
+S3_BUCKET="your-bucket"
+S3_ACCESS_KEY="your-access-key"
+S3_SECRET_KEY="your-secret-key"
+```
+
+**Important:** Never commit real secrets, API keys, credentials, or production environment files to GitHub.
+
+### 4. Database Setup
+
+```bash
+pnpm prisma generate
+pnpm prisma migrate dev
+```
+
+### 5. Start Development
+
+Run the relevant workspace applications using the scripts defined in the root `package.json`.
+
+```bash
+pnpm dev
+```
+
+> Setup commands may vary depending on the final workspace scripts and package configuration.
+
+## 💎 Platform Monetisation
+
+ISHQYA is designed to support a freemium business model.
+
+**Free Experience**
+- Basic profile creation.
+- Profile discovery.
+- Basic matching.
+- Limited random connections.
+- Messaging and public room access, subject to platform rules.
+
+**Premium Experience**
+- Advanced discovery filters.
+- Additional connection opportunities.
+- Profile boosts.
+- Super likes.
+- Premium experiences and features.
+
+Additional monetisation opportunities may include virtual gifts and room-based subscriptions, subject to applicable platform and payment policies.
+
+## 🛠️ Admin & Moderation
+
+The administrative platform is designed to provide operational control and platform insights.
+
+Planned capabilities include:
+- User management.
+- Reports and moderation cases.
+- Verification workflows.
+- Live room management.
+- Subscription and transaction monitoring.
+- Analytics and engagement metrics.
+- Admin roles and permissions.
+- Audit logs and platform settings.
+
+## 🗺️ Development Roadmap
+
+| Phase | Focus |
+|---|---|
+| Phase 1 | Project foundation, authentication, database and profiles |
+| Phase 2 | Discovery, likes, matching and preferences |
+| Phase 3 | Random video and voice connections |
+| Phase 4 | Real-time messaging and notifications |
+| Phase 5 | Live audio rooms and communities |
+| Phase 6 | Admin dashboard and moderation |
+| Phase 7 | Payments, subscriptions and premium features |
+| Phase 8 | Security, testing, optimisation and deployment |
+
+*Roadmap items represent planned development areas and are not necessarily available in the current release.*
+
+## 🔐 Security Principles
+
+ISHQYA aims to follow secure software development practices:
+
+- Authentication and role-based access control.
+- Server-side validation and authorisation.
+- Rate limiting and abuse prevention.
+- Secure token and session management.
+- Payment verification through trusted server-side webhooks.
+- Protected media access.
+- Audit trails for sensitive administrative actions.
+
+## 🤝 Contributing
+
+Contributions, suggestions, and feedback are welcome.
+
+1. Fork the repository.
+2. Create a feature branch.
+3. Implement your changes.
+4. Add or update tests.
+5. Submit a pull request with a clear description.
+
+## 📌 Project Status
+
+**ISHQYA is under active development.**
+
+The platform is being developed with a focus on scalable architecture, real-time communication, user experience, and responsible social discovery.
+
+Features, APIs, and implementation details may evolve as development progresses.
+
+## 📄 License
+
+License information will be added before public distribution. All rights reserved unless a license is explicitly published in this repository.
 
 ---
 
-## Documentation
-
-- [Architecture Guide](docs/ARCHITECTURE.md)
-- [REST & WebSocket API Reference](docs/API.md)
-- [Database ER Diagram](docs/DATABASE_ER.md)
-- [Testing & Verification Guide](docs/TESTING.md)
-- [Deployment Guide](docs/DEPLOYMENT.md)
+<p align="center">
+  <strong>ISHQYA 💜</strong><br/>
+  Your next crush is one connection away.
+  <br/><br/>
+  <em>Meet. Chat. Flirt. Connect.</em>
+</p>
