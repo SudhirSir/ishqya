@@ -212,6 +212,25 @@ export class AuthService {
       };
     }
 
+    if (configuredClientIds.length > 0) {
+      const tokenInfoRes = await fetch(
+        `https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=${encodeURIComponent(accessToken!)}`
+      );
+      if (!tokenInfoRes.ok) {
+        throw new UnauthorizedException('Invalid or expired Google access token.');
+      }
+      const tokenInfo = (await tokenInfoRes.json()) as {
+        aud?: string;
+        azp?: string;
+      };
+      const clientMatch =
+        (tokenInfo.aud && configuredClientIds.includes(tokenInfo.aud)) ||
+        (tokenInfo.azp && configuredClientIds.includes(tokenInfo.azp));
+      if (!clientMatch) {
+        throw new UnauthorizedException('Google access token audience mismatch.');
+      }
+    }
+
     const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
       headers: { Authorization: `Bearer ${accessToken}` },
     });

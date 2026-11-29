@@ -506,13 +506,13 @@ export const apiClient = {
 
   getMyVerification(token: string) {
     return request<{
-      items: Array<{
+      items: {
         id: string;
         method: string;
         status: 'UNVERIFIED' | 'PENDING' | 'VERIFIED' | 'REJECTED';
         notes?: string | null;
         createdAt: string;
-      }>;
+      }[];
     }>('/verification/me', { token });
   },
 
