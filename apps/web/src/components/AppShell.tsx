@@ -102,7 +102,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   );
                 })}
                 <a
-                  href="http://localhost:3001/login"
+                  href={process.env.NEXT_PUBLIC_ADMIN_URL ?? '/admin/login'}
                   target="_blank"
                   rel="noreferrer"
                   className="px-3.5 py-2 rounded-full text-sm font-medium text-[#B8AEBB] hover:bg-white/5 hover:text-white transition"
@@ -176,7 +176,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               Download App
             </a>
             <a
-              href="http://localhost:3001/login"
+              href={process.env.NEXT_PUBLIC_ADMIN_URL ?? '/admin/login'}
               target="_blank"
               rel="noreferrer"
               className="text-[#FF7EB3] hover:underline"

@@ -1,5 +1,17 @@
-export const ADMIN_API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3000/api/v1';
+function resolveAdminApiBase(): string {
+  if (typeof window === 'undefined' && process.env.API_URL) {
+    return new URL('/api/v1', process.env.API_URL).toString().replace(/\/$/, '');
+  }
+  if (process.env.NEXT_PUBLIC_API_BASE_URL) {
+    return process.env.NEXT_PUBLIC_API_BASE_URL;
+  }
+  if (typeof window !== 'undefined' && window.location.port === '3001') {
+    return 'http://localhost:3000/api/v1';
+  }
+  return '/api/v1';
+}
+
+export const ADMIN_API_BASE = resolveAdminApiBase();
 
 export class AdminApiError extends Error {
   constructor(

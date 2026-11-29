@@ -1,10 +1,27 @@
 import { useWebAuthStore } from '@/store/useWebAuthStore';
 
-export const WEB_API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3000/api/v1';
+function resolveWebApiBase(): string {
+  if (typeof window === 'undefined' && process.env.API_URL) {
+    return new URL('/api/v1', process.env.API_URL).toString().replace(/\/$/, '');
+  }
+  if (process.env.NEXT_PUBLIC_API_BASE_URL) {
+    return process.env.NEXT_PUBLIC_API_BASE_URL;
+  }
+  if (typeof window !== 'undefined' && window.location.port === '3002') {
+    return 'http://localhost:3000/api/v1';
+  }
+  return '/api/v1';
+}
+
+export const WEB_API_BASE = resolveWebApiBase();
 
 export const WEB_WS_BASE =
-  process.env.NEXT_PUBLIC_WS_URL ?? 'http://localhost:3000';
+  process.env.NEXT_PUBLIC_WS_URL ??
+  (typeof window !== 'undefined' && window.location.port === '3002'
+    ? 'http://localhost:3000'
+    : typeof window !== 'undefined'
+      ? window.location.origin
+      : 'http://localhost:3000');
 
 export class WebApiError extends Error {
   constructor(
