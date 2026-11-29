@@ -43,20 +43,26 @@ export async function adminFetch<T>(
 
   const text = await res.text();
   let data: Record<string, unknown> = {};
+  let parsedJson = false;
   try {
     data = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+    parsedJson = true;
   } catch {
-    return text as unknown as T;
+    // Non-JSON response (e.g., HTML error page)
   }
 
   if (!res.ok) {
     const msg =
-      typeof data.message === 'string'
+      parsedJson && typeof data.message === 'string'
         ? data.message
-        : Array.isArray(data.message)
+        : parsedJson && Array.isArray(data.message)
           ? data.message.join(', ')
           : `Request failed (${res.status})`;
     throw new AdminApiError(res.status, msg);
+  }
+
+  if (!parsedJson) {
+    return text as unknown as T;
   }
 
   return data as T;

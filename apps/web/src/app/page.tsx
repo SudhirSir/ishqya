@@ -122,13 +122,20 @@ export default function WebHomePage() {
                 <ArrowUpRight className="w-4 h-4" />
               </Link>
               <a
-                href="/downloads/ishqya-mobile.zip"
-                download="ISHQYA-Mobile.zip"
+                href={process.env.NEXT_PUBLIC_APK_DOWNLOAD_URL ?? '/downloads/ishqya.apk'}
+                download="ISHQYA.apk"
                 className="inline-flex items-center gap-2 rounded-full border border-white/30 bg-white/10 backdrop-blur-md px-7 py-3.5 text-sm font-bold text-white hover:bg-white/20 transition"
               >
                 <Download className="w-4 h-4 text-[#FF7EB3]" />
-                <span>Download Mobile App</span>
+                <span>Download Android APK</span>
               </a>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-1 text-xs text-[#E9E4EA]">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/30 px-4 py-1.5">
+                <Smartphone className="w-3.5 h-3.5 text-[#FF7EB3]" />
+                <span>Available ISHQYA App on Google Play &amp; Apple App Store</span>
+              </span>
             </div>
           </div>
         </section>

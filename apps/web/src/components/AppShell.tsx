@@ -131,8 +131,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   Web App
                 </Link>
                 <a
-                  href="/downloads/ishqya-mobile.zip"
-                  download="ISHQYA-Mobile.zip"
+                  href={process.env.NEXT_PUBLIC_APK_DOWNLOAD_URL ?? '/downloads/ishqya.apk'}
+                  download="ISHQYA.apk"
                   className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#FF3D71] to-[#C026D3] px-4 py-2 text-xs font-semibold text-white shadow-lg hover:opacity-95"
                 >
                   <span>Download App</span>
@@ -169,8 +169,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               Web App
             </Link>
             <a
-              href="/downloads/ishqya-mobile.zip"
-              download="ISHQYA-Mobile.zip"
+              href={process.env.NEXT_PUBLIC_APK_DOWNLOAD_URL ?? '/downloads/ishqya.apk'}
+              download="ISHQYA.apk"
               className="hover:text-white"
             >
               Download App
