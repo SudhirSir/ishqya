@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,14 +8,59 @@ import { GlassCard } from '@/components/ui/GlassCard';
 import { GradientButton } from '@/components/ui/GradientButton';
 import { Chip } from '@/components/ui/Chip';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { apiClient } from '@/services/api';
+import { useAuthStore } from '@/store/useAuthStore';
 import { useOnboardingStore } from '@/store/useOnboardingStore';
 import { colors, gradients, radius, spacing, typography } from '@/theme';
 
+interface RecommendationItem {
+  id: string;
+  displayName: string;
+  username: string;
+  age?: number;
+  showAge: boolean;
+  bio: string;
+  photos: string[];
+  interests: string[];
+  commonInterests: string[];
+  languages: string[];
+  city?: string;
+  isVerified: boolean;
+  isAvailableNow: boolean;
+}
+
 export default function HomeScreen() {
   const router = useRouter();
+  const accessToken = useAuthStore((s) => s.accessToken);
   const displayName = useOnboardingStore((s) => s.displayName);
   const photos = useOnboardingStore((s) => s.photos);
   const interests = useOnboardingStore((s) => s.interests);
+
+  const [recommendations, setRecommendations] = useState<RecommendationItem[]>([]);
+  const [loadingRecs, setLoadingRecs] = useState(false);
+
+  useEffect(() => {
+    if (!accessToken) return;
+    let cancelled = false;
+    (async () => {
+      setLoadingRecs(true);
+      try {
+        const res = await apiClient.getDiscoveryFeed(accessToken, 'all');
+        if (!cancelled) {
+          setRecommendations(res.items.slice(0, 4));
+        }
+      } catch {
+        if (!cancelled) setRecommendations([]);
+      } finally {
+        if (!cancelled) setLoadingRecs(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken]);
+
+  const visibleRecommendations = accessToken ? recommendations : [];
 
   const firstName = displayName.trim().split(' ')[0] || 'there';
 
@@ -119,16 +164,93 @@ export default function HomeScreen() {
         )}
       </View>
 
-      {/* Daily Recommendations / Trending / Live Rooms Foundations */}
+      {/* Daily Recommendations */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Daily Recommendations</Text>
-        <EmptyState
-          icon="heart-outline"
-          title="Recommendations connect in Phase 2 & 3"
-          description="Real verified profiles, trending people, and available-now matches will appear here once the discovery API is live."
-          actionLabel="Open Discover"
-          onAction={() => router.push('/(tabs)/discover')}
-        />
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Daily Recommendations</Text>
+          <Pressable onPress={() => router.push('/(tabs)/discover')}>
+            <Text style={styles.sectionLink}>See all</Text>
+          </Pressable>
+        </View>
+        {loadingRecs ? (
+          <GlassCard style={styles.recCard}>
+            <Text style={styles.mutedText}>Loading recommendations...</Text>
+          </GlassCard>
+        ) : visibleRecommendations.length > 0 ? (
+          <View style={styles.recList}>
+            {visibleRecommendations.map((person) => (
+              <Pressable
+                key={person.id}
+                onPress={() => router.push('/(tabs)/discover')}
+              >
+                <GlassCard style={styles.recCard}>
+                  <View style={styles.recRow}>
+                    {person.photos[0] ? (
+                      <Image
+                        source={{ uri: person.photos[0] }}
+                        style={styles.recAvatar}
+                      />
+                    ) : (
+                      <LinearGradient
+                        colors={gradients.brand}
+                        style={styles.recAvatarFallback}
+                      >
+                        <Text style={styles.avatarInitial}>
+                          {person.displayName.slice(0, 1).toUpperCase()}
+                        </Text>
+                      </LinearGradient>
+                    )}
+                    <View style={styles.recInfo}>
+                      <View style={styles.recNameRow}>
+                        <Text style={styles.recName}>
+                          {person.displayName}
+                          {person.showAge && person.age ? `, ${person.age}` : ''}
+                        </Text>
+                        {person.isVerified && (
+                          <Ionicons
+                            name="shield-checkmark"
+                            size={15}
+                            color={colors.accent}
+                          />
+                        )}
+                        {person.isAvailableNow && <View style={styles.onlineDot} />}
+                      </View>
+                      <Text style={styles.recMeta} numberOfLines={1}>
+                        {person.city ? `${person.city} · ` : ''}
+                        {person.commonInterests.length > 0
+                          ? `${person.commonInterests.length} shared interests`
+                          : person.languages.slice(0, 2).join(', ') || 'Verified member'}
+                      </Text>
+                    </View>
+                    <Ionicons
+                      name="chevron-forward"
+                      size={18}
+                      color={colors.textMuted}
+                    />
+                  </View>
+                </GlassCard>
+              </Pressable>
+            ))}
+          </View>
+        ) : (
+          <EmptyState
+            icon="heart-outline"
+            title={
+              accessToken
+                ? 'No new recommendations right now'
+                : 'Sign in to see recommendations'
+            }
+            description={
+              accessToken
+                ? 'Check Discover to browse all verified profiles or update your preferences.'
+                : 'Sign in with your verified account to see compatible adults near you.'
+            }
+            actionLabel={accessToken ? 'Open Discover' : 'Sign In'}
+            onAction={() =>
+              router.push(accessToken ? '/(tabs)/discover' : '/(auth)/login')
+            }
+          />
+        )}
       </View>
 
       <View style={styles.section}>
@@ -302,5 +424,51 @@ const styles = StyleSheet.create({
   mutedText: {
     ...typography.caption,
     color: colors.textMuted,
+  },
+  recList: {
+    gap: spacing.sm,
+  },
+  recCard: {
+    padding: spacing.md,
+  },
+  recRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  recAvatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+  },
+  recAvatarFallback: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  recInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  recNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  recName: {
+    ...typography.bodyMedium,
+    color: colors.textPrimary,
+  },
+  recMeta: {
+    ...typography.caption,
+    color: colors.textSecondary,
+  },
+  onlineDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.success,
   },
 });
