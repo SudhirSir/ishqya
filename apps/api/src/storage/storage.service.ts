@@ -39,7 +39,10 @@ export class StorageService {
 
     const uploadUrl = await getSignedUrl(this.s3, command, { expiresIn: 300 });
     const cleanEndpoint = this.endpoint.replace(/\/+$/, '');
-    const publicUrl = `${cleanEndpoint}/${this.bucket}/${objectKey}`;
+    const publicBase = cleanEndpoint.endsWith('/storage/v1/s3')
+      ? cleanEndpoint.replace(/\/storage\/v1\/s3$/, '/storage/v1/object/public')
+      : cleanEndpoint;
+    const publicUrl = `${publicBase}/${this.bucket}/${objectKey}`;
 
     return { uploadUrl, publicUrl, objectKey };
   }

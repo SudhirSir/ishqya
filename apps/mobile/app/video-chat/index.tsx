@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, {
@@ -58,6 +58,17 @@ export default function RandomVideoChatScreen() {
   const [muted, setMuted] = useState(false);
   const [cameraOff, setCameraOff] = useState(false);
   const [speakerOn, setSpeakerOn] = useState(true);
+  const [mediaStatus, setMediaStatus] = useState<string>('Connecting media...');
+
+  const localVideoRef = useRef<HTMLVideoElement | null>(null);
+  const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
+  const livekitRoomRef = useRef<{
+    disconnect: () => void;
+    localParticipant: {
+      setMicrophoneEnabled: (enabled: boolean) => Promise<unknown>;
+      setCameraEnabled: (enabled: boolean) => Promise<unknown>;
+    };
+  } | null>(null);
 
   const pulse = useSharedValue(1);
 
@@ -81,6 +92,74 @@ export default function RandomVideoChatScreen() {
   const pulseStyle = useAnimatedStyle(() => ({
     transform: [{ scale: pulse.value }],
   }));
+
+  useEffect(() => {
+    if (stage !== 'active' || !roomSession || Platform.OS !== 'web') return;
+
+    let cancelled = false;
+    const attachedAudioEls: HTMLMediaElement[] = [];
+
+    (async () => {
+      try {
+        const { Room, RoomEvent, Track } = await import('livekit-client');
+        if (cancelled) return;
+
+        const room = new Room();
+        livekitRoomRef.current = room;
+
+        room.on(RoomEvent.TrackSubscribed, (track) => {
+          if (track.kind === Track.Kind.Video && remoteVideoRef.current) {
+            track.attach(remoteVideoRef.current);
+            setMediaStatus('Live');
+          } else if (track.kind === Track.Kind.Audio) {
+            const audioEl = track.attach();
+            audioEl.style.display = 'none';
+            document.body.appendChild(audioEl);
+            attachedAudioEls.push(audioEl);
+          }
+        });
+
+        room.on(RoomEvent.LocalTrackPublished, (pub) => {
+          if (pub.track?.kind === Track.Kind.Video && localVideoRef.current) {
+            pub.track.attach(localVideoRef.current);
+          }
+        });
+
+        await room.connect(roomSession.livekitUrl, roomSession.token);
+        if (cancelled) {
+          room.disconnect();
+          return;
+        }
+        setMediaStatus('Connected — waiting for partner camera...');
+
+        await room.localParticipant.setCameraEnabled(true);
+        await room.localParticipant.setMicrophoneEnabled(true);
+      } catch (err) {
+        if (!cancelled) {
+          setMediaStatus(`Media error: ${(err as Error).message}`);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      livekitRoomRef.current?.disconnect();
+      livekitRoomRef.current = null;
+      attachedAudioEls.forEach((el) => el.remove());
+    };
+  }, [roomSession, stage]);
+
+  useEffect(() => {
+    livekitRoomRef.current?.localParticipant
+      .setMicrophoneEnabled(!muted)
+      .catch(() => {});
+  }, [muted]);
+
+  useEffect(() => {
+    livekitRoomRef.current?.localParticipant
+      .setCameraEnabled(!cameraOff)
+      .catch(() => {});
+  }, [cameraOff]);
 
   useEffect(() => {
     if (stage !== 'active') return;
@@ -359,10 +438,45 @@ export default function RandomVideoChatScreen() {
             <Text style={styles.stageSub}>
               LiveKit Room: {roomSession?.roomName ?? 'ishqya-vc'}
             </Text>
-            <Text style={styles.nativeNote}>
-              Native camera/WebRTC tracks attach via @livekit/react-native in an
-              EAS Development Build.
-            </Text>
+            {Platform.OS === 'web' ? (
+              <View style={styles.webVideoContainer}>
+                <video
+                  ref={remoteVideoRef}
+                  autoPlay
+                  playsInline
+                  style={{
+                    width: '100%',
+                    height: 280,
+                    borderRadius: 16,
+                    backgroundColor: '#0D0B12',
+                    objectFit: 'cover',
+                  }}
+                />
+                <video
+                  ref={localVideoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  style={{
+                    position: 'absolute',
+                    right: 12,
+                    bottom: 12,
+                    width: 96,
+                    height: 128,
+                    borderRadius: 12,
+                    border: '2px solid rgba(255, 61, 113, 0.7)',
+                    backgroundColor: '#191520',
+                    objectFit: 'cover',
+                  }}
+                />
+                <Text style={styles.nativeNote}>{mediaStatus}</Text>
+              </View>
+            ) : (
+              <Text style={styles.nativeNote}>
+                Native camera/WebRTC tracks attach via @livekit/react-native in an
+                EAS Development Build.
+              </Text>
+            )}
           </GlassCard>
 
           <View style={styles.controlsRow}>
@@ -559,6 +673,12 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     textAlign: 'center',
     marginTop: spacing.md,
+  },
+  webVideoContainer: {
+    width: '100%',
+    position: 'relative',
+    alignItems: 'center',
+    marginTop: spacing.sm,
   },
   controlsRow: {
     flexDirection: 'row',

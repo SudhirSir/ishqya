@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,14 +7,31 @@ import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { Chip } from '@/components/ui/Chip';
 import { GradientButton } from '@/components/ui/GradientButton';
+import { apiClient } from '@/services/api';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useOnboardingStore } from '@/store/useOnboardingStore';
 import { colors, gradients, radius, spacing, typography } from '@/theme';
 
+type VerificationStatus = 'UNVERIFIED' | 'PENDING' | 'VERIFIED' | 'REJECTED';
+
 export default function ProfileScreen() {
   const router = useRouter();
   const signOut = useAuthStore((s) => s.signOut);
+  const accessToken = useAuthStore((s) => s.accessToken);
   const onboarding = useOnboardingStore();
+  const [verificationStatus, setVerificationStatus] =
+    useState<VerificationStatus>('UNVERIFIED');
+
+  useEffect(() => {
+    if (!accessToken) return;
+    apiClient
+      .getMyVerification(accessToken)
+      .then((res) => {
+        const latest = res.items?.[0]?.status;
+        if (latest) setVerificationStatus(latest);
+      })
+      .catch(() => {});
+  }, [accessToken]);
 
   const displayName = onboarding.displayName.trim() || 'ISHQYA Member';
   const username = onboarding.username || 'ishqya_user';
@@ -76,10 +93,39 @@ export default function ProfileScreen() {
         <Text style={styles.name}>{displayName}</Text>
         <Text style={styles.username}>@{username}</Text>
 
-        <View style={styles.verifyPill}>
-          <Ionicons name="shield-outline" size={14} color={colors.textSecondary} />
-          <Text style={styles.verifyText}>Verification pending (Phase 2)</Text>
-        </View>
+        <Pressable
+          onPress={() => router.push('/safety')}
+          style={styles.verifyPill}
+        >
+          <Ionicons
+            name={
+              verificationStatus === 'VERIFIED'
+                ? 'shield-checkmark'
+                : verificationStatus === 'PENDING'
+                  ? 'time-outline'
+                  : verificationStatus === 'REJECTED'
+                    ? 'alert-circle-outline'
+                    : 'shield-outline'
+            }
+            size={14}
+            color={
+              verificationStatus === 'VERIFIED'
+                ? colors.accent
+                : verificationStatus === 'REJECTED'
+                  ? colors.danger
+                  : colors.textSecondary
+            }
+          />
+          <Text style={styles.verifyText}>
+            {verificationStatus === 'VERIFIED'
+              ? 'Verified Profile'
+              : verificationStatus === 'PENDING'
+                ? 'Verification Pending Review'
+                : verificationStatus === 'REJECTED'
+                  ? 'Verification Rejected — Retry'
+                  : 'Verify Profile'}
+          </Text>
+        </Pressable>
 
         {onboarding.bio ? <Text style={styles.bio}>{onboarding.bio}</Text> : null}
       </GlassCard>

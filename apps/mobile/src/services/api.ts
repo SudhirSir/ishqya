@@ -504,6 +504,18 @@ export const apiClient = {
     return request(`/rooms/${roomId}/end`, { method: 'POST', token });
   },
 
+  getMyVerification(token: string) {
+    return request<{
+      items: Array<{
+        id: string;
+        method: string;
+        status: 'UNVERIFIED' | 'PENDING' | 'VERIFIED' | 'REJECTED';
+        notes?: string | null;
+        createdAt: string;
+      }>;
+    }>('/verification/me', { token });
+  },
+
   submitVerification(
     token: string,
     method: 'selfie_liveness' | 'government_id_age'

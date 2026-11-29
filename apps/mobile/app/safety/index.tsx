@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
@@ -15,34 +15,62 @@ export default function SafetyCentreScreen() {
   const accessToken = useAuthStore((s) => s.accessToken);
   const [appealText, setAppealText] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [verificationStatus, setVerificationStatus] = useState<
+    'UNVERIFIED' | 'PENDING' | 'VERIFIED' | 'REJECTED'
+  >('UNVERIFIED');
+  const [feedback, setFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!accessToken) return;
+    apiClient
+      .getMyVerification(accessToken)
+      .then((res) => {
+        const latest = res.items?.[0]?.status;
+        if (latest) setVerificationStatus(latest);
+      })
+      .catch(() => {});
+  }, [accessToken]);
 
   const handleSubmitVerification = async () => {
+    setFeedback(null);
     if (!accessToken) {
-      Alert.alert('Sign In Required', 'Sign in to submit profile verification.');
+      setFeedback({
+        type: 'error',
+        message: 'Please sign in to submit profile verification.',
+      });
       return;
     }
     setSubmitting(true);
     try {
       await apiClient.submitVerification(accessToken, 'selfie_liveness');
-      Alert.alert(
-        'Verification Submitted',
-        'Our trust & safety team will review your verification request.'
-      );
+      setVerificationStatus('PENDING');
+      setFeedback({
+        type: 'success',
+        message:
+          'Verification submitted! Our trust & safety team will review your request.',
+      });
     } catch (err) {
-      Alert.alert('Error', (err as Error).message);
+      setFeedback({ type: 'error', message: (err as Error).message });
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleSubmitAppeal = async () => {
+    setFeedback(null);
     if (!accessToken || !appealText.trim()) return;
     try {
       await apiClient.submitAppeal(accessToken, appealText.trim());
       setAppealText('');
-      Alert.alert('Appeal Submitted', 'Your appeal has been logged for review.');
+      setFeedback({
+        type: 'success',
+        message: 'Your appeal has been logged for moderation review.',
+      });
     } catch (err) {
-      Alert.alert('Error', (err as Error).message);
+      setFeedback({ type: 'error', message: (err as Error).message });
     }
   };
 
@@ -69,14 +97,47 @@ export default function SafetyCentreScreen() {
         </Text>
       </GlassCard>
 
+      {feedback && (
+        <GlassCard
+          style={{
+            borderColor:
+              feedback.type === 'error' ? colors.danger : colors.accent,
+          }}
+        >
+          <Text
+            style={{
+              ...typography.caption,
+              color: feedback.type === 'error' ? colors.danger : colors.accent,
+            }}
+          >
+            {feedback.message}
+          </Text>
+        </GlassCard>
+      )}
+
       <GlassCard style={styles.card}>
-        <Text style={styles.cardTitle}>Profile & Age Verification</Text>
+        <Text style={styles.cardTitle}>
+          Profile & Age Verification ({verificationStatus})
+        </Text>
         <Text style={styles.cardBody}>
-          Earn a verified badge on your profile and build trust across ISHQYA.
+          {verificationStatus === 'VERIFIED'
+            ? 'Your profile is verified with a trust badge across ISHQYA.'
+            : verificationStatus === 'PENDING'
+              ? 'Your verification request is currently pending review.'
+              : 'Earn a verified badge on your profile and build trust across ISHQYA.'}
         </Text>
         <GradientButton
-          title="Request Verification"
+          title={
+            verificationStatus === 'VERIFIED'
+              ? 'Verified'
+              : verificationStatus === 'PENDING'
+                ? 'Pending Review'
+                : 'Request Verification'
+          }
           loading={submitting}
+          disabled={
+            verificationStatus === 'VERIFIED' || verificationStatus === 'PENDING'
+          }
           onPress={handleSubmitVerification}
         />
       </GlassCard>
