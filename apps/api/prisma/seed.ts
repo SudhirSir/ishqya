@@ -9,31 +9,49 @@ async function main() {
     throw new Error('Refusing to run development seed in production.');
   }
 
-  for (const [code, perms] of Object.entries(ROLE_PERMISSION_MATRIX)) {
-    const roleCode = code as AdminRoleCode;
-    const role = await prisma.adminRole.upsert({
-      where: { code: roleCode },
-      create: {
-        code: roleCode,
-        name: roleCode.replace(/_/g, ' '),
-      },
-      update: {},
-    });
+  await prisma.$executeRawUnsafe('SET statement_timeout = 30000');
 
+  const roleEntries = Object.entries(ROLE_PERMISSION_MATRIX);
+  await prisma.adminRole.createMany({
+    data: roleEntries.map(([code]) => ({
+      code: code as AdminRoleCode,
+      name: code.replace(/_/g, ' '),
+    })),
+    skipDuplicates: true,
+  });
+
+  const allPermKeys = Array.from(
+    new Set(roleEntries.flatMap(([, perms]) => perms))
+  );
+  await prisma.adminPermission.createMany({
+    data: allPermKeys.map((key) => ({ key })),
+    skipDuplicates: true,
+  });
+
+  const [roles, permissions] = await Promise.all([
+    prisma.adminRole.findMany(),
+    prisma.adminPermission.findMany(),
+  ]);
+  const roleByCode = new Map(roles.map((r) => [r.code, r.id]));
+  const permByKey = new Map(permissions.map((p) => [p.key, p.id]));
+
+  const rolePermData: { roleId: string; permissionId: string }[] = [];
+  for (const [code, perms] of roleEntries) {
+    const roleId = roleByCode.get(code as AdminRoleCode);
+    if (!roleId) continue;
     for (const key of perms) {
-      const perm = await prisma.adminPermission.upsert({
-        where: { key },
-        create: { key },
-        update: {},
-      });
-      await prisma.adminRolePermission.upsert({
-        where: {
-          roleId_permissionId: { roleId: role.id, permissionId: perm.id },
-        },
-        create: { roleId: role.id, permissionId: perm.id },
-        update: {},
-      });
+      const permissionId = permByKey.get(key);
+      if (permissionId) {
+        rolePermData.push({ roleId, permissionId });
+      }
     }
+  }
+  const existingRolePerms = await prisma.adminRolePermission.count();
+  if (existingRolePerms < rolePermData.length) {
+    await prisma.adminRolePermission.createMany({
+      data: rolePermData,
+      skipDuplicates: true,
+    });
   }
 
   const superRole = await prisma.adminRole.findUniqueOrThrow({

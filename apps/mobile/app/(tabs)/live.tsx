@@ -89,7 +89,7 @@ export default function LiveScreen() {
 
         <GradientButton
           title="Start Random Video Chat"
-          onPress={() => router.push('/video-chat/index')}
+          onPress={() => router.push('/video-chat')}
           leftIcon={<Ionicons name="videocam" size={18} color={colors.textPrimary} />}
         />
       </GlassCard>

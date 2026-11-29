@@ -135,11 +135,19 @@ enum PaymentStatus {
   REFUNDED
 }
 
+enum AuthProvider {
+  PHONE
+  GOOGLE
+}
+
 model User {
   id                 String        @id @default(uuid()) @db.Uuid
-  countryCode        String        @map("country_code") @db.VarChar(8)
-  phoneNumber        String        @map("phone_number") @db.VarChar(20)
-  phoneE164          String        @unique @map("phone_e164") @db.VarChar(28)
+  countryCode        String?       @map("country_code") @db.VarChar(8)
+  phoneNumber        String?       @map("phone_number") @db.VarChar(20)
+  phoneE164          String?       @unique @map("phone_e164") @db.VarChar(28)
+  email              String?       @unique @db.VarChar(255)
+  googleId           String?       @unique @map("google_id") @db.VarChar(128)
+  authProvider       AuthProvider  @default(PHONE) @map("auth_provider")
   role               UserRole      @default(USER)
   status             AccountStatus @default(ACTIVE)
   birthYear          Int?          @map("birth_year")

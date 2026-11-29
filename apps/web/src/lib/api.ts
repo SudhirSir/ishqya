@@ -124,6 +124,40 @@ export const webApi = {
     });
   },
 
+  googleAuth(payload: {
+    idToken?: string;
+    accessToken?: string;
+    birthYear?: number;
+    isAgeConfirmed?: boolean;
+  }) {
+    return apiFetch<
+      | {
+          requiresAgeConfirmation: true;
+          googleProfile: {
+            email: string;
+            name?: string;
+            avatarUrl?: string;
+          };
+        }
+      | {
+          requiresAgeConfirmation?: false;
+          accessToken: string;
+          refreshToken: string;
+          isNewUser: boolean;
+          user: {
+            id: string;
+            role: string;
+            isAgeConfirmed: boolean;
+            onboardingComplete: boolean;
+          };
+        }
+    >('/auth/google', {
+      method: 'POST',
+      auth: false,
+      body: JSON.stringify(payload),
+    });
+  },
+
   logout() {
     return apiFetch('/auth/logout', { method: 'POST' });
   },
@@ -301,21 +335,23 @@ export const webApi = {
     });
   },
 
-  joinVideoQueue(language: string) {
+  joinVideoQueue(languages: string | string[]) {
+    const list = Array.isArray(languages) ? languages : [languages];
     return apiFetch<{
       status: 'SEARCHING' | 'INVITED';
       callId?: string;
       partner?: { userId: string; displayName: string };
     }>('/video-chat/queue/join', {
       method: 'POST',
-      body: JSON.stringify({ language }),
+      body: JSON.stringify({ language: list[0], languages: list }),
     });
   },
 
-  leaveVideoQueue(language: string) {
+  leaveVideoQueue(languages: string | string[]) {
+    const list = Array.isArray(languages) ? languages : [languages];
     return apiFetch('/video-chat/queue/leave', {
       method: 'POST',
-      body: JSON.stringify({ language }),
+      body: JSON.stringify({ language: list[0], languages: list }),
     });
   },
 

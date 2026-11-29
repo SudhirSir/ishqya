@@ -18,7 +18,16 @@ export default function WebVideoChatPage() {
   const accessToken = useWebAuthStore((s) => s.accessToken);
 
   const [stage, setStage] = useState<Stage>('ready');
-  const [language, setLanguage] = useState('English');
+  const [languages, setLanguages] = useState<string[]>(['English']);
+
+  const toggleLanguage = (lang: string) => {
+    setLanguages((prev) => {
+      if (prev.includes(lang)) {
+        return prev.length > 1 ? prev.filter((item) => item !== lang) : prev;
+      }
+      return [...prev, lang];
+    });
+  };
   const [callId, setCallId] = useState<string | null>(null);
   const [partner, setPartner] = useState<{
     userId: string;
@@ -97,7 +106,7 @@ export default function WebVideoChatPage() {
 
     setStage('searching');
     try {
-      const res = await webApi.joinVideoQueue(language);
+      const res = await webApi.joinVideoQueue(languages);
       if (res.status === 'INVITED' && res.callId && res.partner) {
         setCallId(res.callId);
         setPartner(res.partner);
@@ -167,18 +176,18 @@ export default function WebVideoChatPage() {
             <Video className="w-8 h-8 text-[#FF7EB3]" />
           </div>
           <div className="space-y-2">
-            <h2 className="text-xl font-bold">Choose your conversation language</h2>
+            <h2 className="text-xl font-bold">Choose your conversation languages</h2>
             <p className="text-sm text-[#B8AEBB]">
-              We match you with an available verified adult speaking the same language.
+              Select one or more languages — we match you with an available verified adult speaking any of them.
             </p>
           </div>
           <div className="flex flex-wrap justify-center gap-2">
             {LANGUAGES.map((l) => (
               <button
                 key={l}
-                onClick={() => setLanguage(l)}
+                onClick={() => toggleLanguage(l)}
                 className={`px-4 py-2 rounded-full text-xs font-semibold border ${
-                  language === l
+                  languages.includes(l)
                     ? 'bg-[#FF3D71] border-[#FF3D71] text-white'
                     : 'bg-[#241C29] border-white/10 text-[#B8AEBB]'
                 }`}
@@ -192,7 +201,7 @@ export default function WebVideoChatPage() {
             className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#FF3D71] to-[#C026D3] px-8 py-3.5 text-sm font-semibold shadow-lg"
           >
             <Sparkles className="w-4 h-4" />
-            Find Video Match
+            Find Match
           </button>
         </div>
       )}
@@ -202,10 +211,12 @@ export default function WebVideoChatPage() {
           <div className="mx-auto w-20 h-20 rounded-full bg-[#FF3D71]/20 animate-pulse flex items-center justify-center">
             <Video className="w-8 h-8 text-[#FF7EB3]" />
           </div>
-          <h2 className="text-xl font-bold">Searching for a {language} match...</h2>
+          <h2 className="text-xl font-bold">
+            Searching for a {languages.join(', ')} match...
+          </h2>
           <button
             onClick={async () => {
-              await webApi.leaveVideoQueue(language).catch(() => {});
+              await webApi.leaveVideoQueue(languages).catch(() => {});
               setStage('ready');
             }}
             className="rounded-full border border-white/15 bg-white/5 px-6 py-2 text-xs font-semibold"

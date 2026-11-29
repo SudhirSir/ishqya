@@ -1,3 +1,5 @@
+import { useAuthStore } from '@/store/useAuthStore';
+
 const API_BASE_URL =
   process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://localhost:3000/api/v1';
 
@@ -10,19 +12,58 @@ export class ApiError extends Error {
   }
 }
 
+async function tryRefreshMobileToken(): Promise<string | null> {
+  const { refreshToken, userId, setSession, signOut } =
+    useAuthStore.getState();
+  if (!refreshToken || !userId) return null;
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    });
+    if (!res.ok) {
+      signOut();
+      return null;
+    }
+    const tokens = (await res.json()) as {
+      accessToken: string;
+      refreshToken: string;
+    };
+    setSession({
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      userId,
+    });
+    return tokens.accessToken;
+  } catch {
+    return null;
+  }
+}
+
 async function request<T>(
   path: string,
   options: RequestInit & { token?: string } = {}
 ): Promise<T> {
   const { token, headers, ...rest } = options;
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...rest,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(headers ?? {}),
-    },
-  });
+  const exec = (t?: string) =>
+    fetch(`${API_BASE_URL}${path}`, {
+      ...rest,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(t ? { Authorization: `Bearer ${t}` } : {}),
+        ...(headers ?? {}),
+      },
+    });
+
+  let response = await exec(token);
+  if (response.status === 401 && token) {
+    const refreshed = await tryRefreshMobileToken();
+    if (refreshed) {
+      response = await exec(refreshed);
+    }
+  }
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -73,6 +114,39 @@ export const apiClient = {
         onboardingComplete: boolean;
       };
     }>('/auth/otp/verify', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  googleAuth(payload: {
+    idToken?: string;
+    accessToken?: string;
+    birthYear?: number;
+    isAgeConfirmed?: boolean;
+  }) {
+    return request<
+      | {
+          requiresAgeConfirmation: true;
+          googleProfile: {
+            email: string;
+            name?: string;
+            avatarUrl?: string;
+          };
+        }
+      | {
+          requiresAgeConfirmation?: false;
+          accessToken: string;
+          refreshToken: string;
+          isNewUser: boolean;
+          user: {
+            id: string;
+            role: string;
+            isAgeConfirmed: boolean;
+            onboardingComplete: boolean;
+          };
+        }
+    >('/auth/google', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
@@ -294,7 +368,8 @@ export const apiClient = {
     });
   },
 
-  joinVideoQueue(token: string, language: string, vibe?: string) {
+  joinVideoQueue(token: string, languages: string | string[], vibe?: string) {
+    const list = Array.isArray(languages) ? languages : [languages];
     return request<{
       status: 'SEARCHING' | 'INVITED';
       callId?: string;
@@ -302,15 +377,16 @@ export const apiClient = {
     }>('/video-chat/queue/join', {
       method: 'POST',
       token,
-      body: JSON.stringify({ language, vibe }),
+      body: JSON.stringify({ language: list[0], languages: list, vibe }),
     });
   },
 
-  leaveVideoQueue(token: string, language: string) {
+  leaveVideoQueue(token: string, languages: string | string[]) {
+    const list = Array.isArray(languages) ? languages : [languages];
     return request('/video-chat/queue/leave', {
       method: 'POST',
       token,
-      body: JSON.stringify({ language }),
+      body: JSON.stringify({ language: list[0], languages: list }),
     });
   },
 

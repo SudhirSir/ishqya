@@ -36,9 +36,12 @@ export class CallsController {
   @HttpCode(HttpStatus.OK)
   leaveQueue(
     @CurrentUser() user: AuthUserPayload,
-    @Body('language') language = 'English'
+    @Body() body: { language?: string; languages?: string[] }
   ) {
-    return this.callsService.leaveQueue(user.userId, language);
+    return this.callsService.leaveQueue(
+      user.userId,
+      body.languages?.length ? body.languages : body.language ?? 'English'
+    );
   }
 
   @Post(':callId/respond')

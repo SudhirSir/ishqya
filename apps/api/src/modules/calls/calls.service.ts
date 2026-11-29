@@ -51,6 +51,22 @@ export class CallsService {
     );
   }
 
+  private normalizeLanguages(language?: string, languages?: string[]): string[] {
+    const raw = languages?.length ? languages : language ? [language] : ['English'];
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const item of raw) {
+      const trimmed = item.trim();
+      if (!trimmed) continue;
+      const key = trimmed.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        result.push(trimmed);
+      }
+    }
+    return result.length > 0 ? result : ['English'];
+  }
+
   async joinQueue(userId: string, dto: JoinQueueDto) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -72,20 +88,34 @@ export class CallsService {
       ...user.blocksReceived.map((b) => b.blockerId),
     ]);
 
-    const queue = await this.readQueue(dto.language);
-    const partnerIndex = queue.findIndex(
-      (entry) => entry.userId !== userId && !blockedSet.has(entry.userId)
-    );
+    const requestedLanguages = this.normalizeLanguages(dto.language, dto.languages);
+    let matchedLanguage: string | null = null;
+    let partnerEntry: QueueEntry | null = null;
 
-    if (partnerIndex === -1) {
-      const filtered = queue.filter((e) => e.userId !== userId);
-      filtered.push({ userId, joinedAt: Date.now() });
-      await this.writeQueue(dto.language, filtered);
-      return { status: CallStatus.SEARCHING };
+    for (const lang of requestedLanguages) {
+      const queue = await this.readQueue(lang);
+      const partnerIndex = queue.findIndex(
+        (entry) => entry.userId !== userId && !blockedSet.has(entry.userId)
+      );
+      if (partnerIndex !== -1) {
+        [partnerEntry] = queue.splice(partnerIndex, 1);
+        await this.writeQueue(lang, queue);
+        matchedLanguage = lang;
+        break;
+      }
     }
 
-    const [partnerEntry] = queue.splice(partnerIndex, 1);
-    await this.writeQueue(dto.language, queue);
+    if (!partnerEntry || !matchedLanguage) {
+      await Promise.all(
+        requestedLanguages.map(async (lang) => {
+          const queue = await this.readQueue(lang);
+          const filtered = queue.filter((e) => e.userId !== userId);
+          filtered.push({ userId, joinedAt: Date.now() });
+          await this.writeQueue(lang, filtered);
+        })
+      );
+      return { status: CallStatus.SEARCHING };
+    }
 
     const partnerUser = await this.prisma.user.findUnique({
       where: { id: partnerEntry.userId },
@@ -99,7 +129,7 @@ export class CallsService {
       data: {
         livekitRoomName: roomName,
         mode: 'video',
-        language: dto.language,
+        language: matchedLanguage,
         status: CallStatus.INVITED,
         participants: {
           create: [{ userId }, { userId: partnerEntry.userId }],
@@ -135,11 +165,18 @@ export class CallsService {
     };
   }
 
-  async leaveQueue(userId: string, language: string) {
-    const queue = await this.readQueue(language);
-    await this.writeQueue(
-      language,
-      queue.filter((e) => e.userId !== userId)
+  async leaveQueue(userId: string, languageOrLanguages: string | string[]) {
+    const langs = Array.isArray(languageOrLanguages)
+      ? this.normalizeLanguages(undefined, languageOrLanguages)
+      : this.normalizeLanguages(languageOrLanguages);
+    await Promise.all(
+      langs.map(async (lang) => {
+        const queue = await this.readQueue(lang);
+        await this.writeQueue(
+          lang,
+          queue.filter((e) => e.userId !== userId)
+        );
+      })
     );
     return { left: true };
   }

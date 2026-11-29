@@ -30,9 +30,18 @@ export default function RandomVideoChatScreen() {
   const myLanguages = useOnboardingStore((s) => s.languages);
 
   const [stage, setStage] = useState<VideoStage>('ready');
-  const [selectedLanguage, setSelectedLanguage] = useState(
-    myLanguages[0] ?? 'English'
+  const [selectedLanguages, setSelectedLanguages] = useState<string[]>(
+    myLanguages.length > 0 ? myLanguages : ['English']
   );
+
+  const toggleLanguage = (lang: string) => {
+    setSelectedLanguages((prev) => {
+      if (prev.includes(lang)) {
+        return prev.length > 1 ? prev.filter((item) => item !== lang) : prev;
+      }
+      return [...prev, lang];
+    });
+  };
   const [callId, setCallId] = useState<string | null>(null);
   const [partner, setPartner] = useState<{
     userId: string;
@@ -45,6 +54,7 @@ export default function RandomVideoChatScreen() {
   } | null>(null);
 
   const [seconds, setSeconds] = useState(0);
+  const [queueError, setQueueError] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   const [cameraOff, setCameraOff] = useState(false);
   const [speakerOn, setSpeakerOn] = useState(true);
@@ -132,17 +142,34 @@ export default function RandomVideoChatScreen() {
     return `${m}:${s}`;
   };
 
+  useEffect(() => {
+    if (stage !== 'searching' || !accessToken) return;
+    const poll = setInterval(() => {
+      apiClient
+        .joinVideoQueue(accessToken, selectedLanguages)
+        .then((res) => {
+          if (res.status === 'INVITED' && res.callId && res.partner) {
+            setCallId(res.callId);
+            setPartner(res.partner);
+            setStage('invited');
+          }
+        })
+        .catch(() => {});
+    }, 3000);
+    return () => clearInterval(poll);
+  }, [accessToken, selectedLanguages, stage]);
+
   const handleFindMatch = async () => {
+    setQueueError(null);
     if (!accessToken) {
-      Alert.alert(
-        'Sign In Required',
-        'Connect to the ISHQYA backend with a verified account to match with live adults.'
+      setQueueError(
+        'Please sign in with a verified 18+ account to start matching.'
       );
       return;
     }
     setStage('searching');
     try {
-      const res = await apiClient.joinVideoQueue(accessToken, selectedLanguage);
+      const res = await apiClient.joinVideoQueue(accessToken, selectedLanguages);
       if (res.status === 'INVITED' && res.callId && res.partner) {
         setCallId(res.callId);
         setPartner(res.partner);
@@ -150,13 +177,13 @@ export default function RandomVideoChatScreen() {
       }
     } catch (err) {
       setStage('ready');
-      Alert.alert('Queue Error', (err as Error).message);
+      setQueueError((err as Error).message);
     }
   };
 
   const handleCancelSearch = async () => {
     if (accessToken) {
-      await apiClient.leaveVideoQueue(accessToken, selectedLanguage).catch(() => {});
+      await apiClient.leaveVideoQueue(accessToken, selectedLanguages).catch(() => {});
     }
     setStage('ready');
   };
@@ -236,8 +263,8 @@ export default function RandomVideoChatScreen() {
             </View>
             <Text style={styles.stageTitle}>Meet someone live</Text>
             <Text style={styles.stageSub}>
-              Choose your preferred language. Both users must accept before
-              LiveKit video connects.
+              Select one or more preferred languages. Both users must accept
+              before LiveKit video connects.
             </Text>
 
             <View style={styles.langWrap}>
@@ -245,15 +272,30 @@ export default function RandomVideoChatScreen() {
                 <Chip
                   key={lang}
                   label={lang}
-                  selected={selectedLanguage === lang}
-                  onPress={() => setSelectedLanguage(lang)}
+                  selected={selectedLanguages.includes(lang)}
+                  onPress={() => toggleLanguage(lang)}
                 />
               ))}
             </View>
           </GlassCard>
 
+          {queueError && (
+            <GlassCard style={{ borderColor: colors.danger, gap: spacing.sm }}>
+              <Text style={{ ...typography.caption, color: colors.danger }}>
+                {queueError}
+              </Text>
+              {(!accessToken || queueError.toLowerCase().includes('unauthorized')) && (
+                <GradientButton
+                  title="Sign In to Continue"
+                  variant="secondary"
+                  onPress={() => router.push('/(auth)/login')}
+                />
+              )}
+            </GlassCard>
+          )}
+
           <GradientButton
-            title="Find Video Match"
+            title="Find Match"
             onPress={handleFindMatch}
             leftIcon={<Ionicons name="sparkles" size={18} color={colors.textPrimary} />}
           />
@@ -268,7 +310,9 @@ export default function RandomVideoChatScreen() {
             </View>
           </Animated.View>
           <Text style={styles.stageTitle}>Finding a compatible adult...</Text>
-          <Text style={styles.stageSub}>Language: {selectedLanguage}</Text>
+          <Text style={styles.stageSub}>
+            Languages: {selectedLanguages.join(', ')}
+          </Text>
           <GradientButton
             title="Cancel Search"
             variant="secondary"

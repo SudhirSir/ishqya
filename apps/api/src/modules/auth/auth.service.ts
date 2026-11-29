@@ -10,9 +10,10 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { AccountStatus, UserRole } from '@prisma/client';
+import { AccountStatus, AuthProvider, UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../redis/redis.service';
+import { GoogleAuthDto } from './dto/google-auth.dto';
 import { RequestOtpDto } from './dto/request-otp.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
 
@@ -139,6 +140,189 @@ export class AuthService {
       data: {
         userId: user.id,
         action: isNewUser ? 'USER_REGISTERED' : 'USER_LOGGED_IN',
+        resource: 'users',
+        resourceId: user.id,
+      },
+    });
+
+    return {
+      ...tokens,
+      isNewUser,
+      user: {
+        id: user.id,
+        role: user.role,
+        isAgeConfirmed: user.isAgeConfirmed,
+        onboardingComplete: user.profile?.onboardingComplete ?? false,
+      },
+    };
+  }
+
+  private async verifyGoogleToken(
+    idToken?: string,
+    accessToken?: string
+  ): Promise<{
+    googleId: string;
+    email: string;
+    name?: string;
+    avatarUrl?: string;
+  }> {
+    if (!idToken && !accessToken) {
+      throw new BadRequestException(
+        'A Google idToken or accessToken is required.'
+      );
+    }
+
+    const configuredClientIds = (this.config.get<string>('GOOGLE_CLIENT_ID') ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => s && !s.startsWith('replace-with-'));
+
+    if (idToken) {
+      const res = await fetch(
+        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`
+      );
+      if (!res.ok) {
+        throw new UnauthorizedException('Invalid or expired Google ID token.');
+      }
+      const data = (await res.json()) as {
+        sub?: string;
+        email?: string;
+        email_verified?: string | boolean;
+        aud?: string;
+        name?: string;
+        picture?: string;
+      };
+      if (!data.sub || !data.email) {
+        throw new UnauthorizedException('Google token is missing account details.');
+      }
+      if (data.email_verified !== true && data.email_verified !== 'true') {
+        throw new UnauthorizedException('Google account email is not verified.');
+      }
+      if (
+        configuredClientIds.length > 0 &&
+        (!data.aud || !configuredClientIds.includes(data.aud))
+      ) {
+        throw new UnauthorizedException('Google token audience mismatch.');
+      }
+      return {
+        googleId: data.sub,
+        email: data.email.toLowerCase(),
+        name: data.name,
+        avatarUrl: data.picture,
+      };
+    }
+
+    const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!res.ok) {
+      throw new UnauthorizedException('Invalid or expired Google access token.');
+    }
+    const data = (await res.json()) as {
+      sub?: string;
+      email?: string;
+      email_verified?: boolean;
+      name?: string;
+      picture?: string;
+    };
+    if (!data.sub || !data.email) {
+      throw new UnauthorizedException('Google profile is missing email.');
+    }
+    if (data.email_verified === false) {
+      throw new UnauthorizedException('Google account email is not verified.');
+    }
+    return {
+      googleId: data.sub,
+      email: data.email.toLowerCase(),
+      name: data.name,
+      avatarUrl: data.picture,
+    };
+  }
+
+  async googleAuth(dto: GoogleAuthDto): Promise<
+    | {
+        requiresAgeConfirmation: true;
+        googleProfile: {
+          email: string;
+          name?: string;
+          avatarUrl?: string;
+        };
+      }
+    | {
+        requiresAgeConfirmation?: false;
+        accessToken: string;
+        refreshToken: string;
+        isNewUser: boolean;
+        user: {
+          id: string;
+          role: UserRole;
+          isAgeConfirmed: boolean;
+          onboardingComplete: boolean;
+        };
+      }
+  > {
+    this.assertAdultAge(dto.birthYear, dto.isAgeConfirmed);
+
+    const googleProfile = await this.verifyGoogleToken(
+      dto.idToken,
+      dto.accessToken
+    );
+
+    let user = await this.prisma.user.findFirst({
+      where: {
+        OR: [{ googleId: googleProfile.googleId }, { email: googleProfile.email }],
+      },
+      include: { profile: { select: { onboardingComplete: true } } },
+    });
+
+    let isNewUser = false;
+    if (!user) {
+      if (!dto.isAgeConfirmed || !dto.birthYear) {
+        return {
+          requiresAgeConfirmation: true,
+          googleProfile: {
+            email: googleProfile.email,
+            name: googleProfile.name,
+            avatarUrl: googleProfile.avatarUrl,
+          },
+        };
+      }
+      isNewUser = true;
+      user = await this.prisma.user.create({
+        data: {
+          email: googleProfile.email,
+          googleId: googleProfile.googleId,
+          authProvider: AuthProvider.GOOGLE,
+          birthYear: dto.birthYear,
+          isAgeConfirmed: true,
+        },
+        include: { profile: { select: { onboardingComplete: true } } },
+      });
+    } else {
+      if (user.status === AccountStatus.SUSPENDED) {
+        throw new ForbiddenException('This account has been suspended.');
+      }
+      if (user.status === AccountStatus.DELETED) {
+        throw new ForbiddenException('This account has been deleted.');
+      }
+      if (!user.googleId || !user.email) {
+        user = await this.prisma.user.update({
+          where: { id: user.id },
+          data: {
+            googleId: user.googleId ?? googleProfile.googleId,
+            email: user.email ?? googleProfile.email,
+          },
+          include: { profile: { select: { onboardingComplete: true } } },
+        });
+      }
+    }
+
+    const tokens = await this.issueTokens(user.id, user.role);
+
+    await this.prisma.auditLog.create({
+      data: {
+        userId: user.id,
+        action: isNewUser ? 'USER_REGISTERED_GOOGLE' : 'USER_LOGGED_IN_GOOGLE',
         resource: 'users',
         resourceId: user.id,
       },

@@ -43,7 +43,7 @@ export default function HomeScreen() {
 
         <View style={styles.topActions}>
           <Pressable
-            onPress={() => router.push('/premium/index')}
+            onPress={() => router.push('/premium')}
             style={styles.premiumPill}
           >
             <Ionicons name="sparkles" size={14} color={colors.accent} />

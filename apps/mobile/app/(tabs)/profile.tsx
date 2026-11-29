@@ -47,13 +47,13 @@ export default function ProfileScreen() {
       icon: 'shield-checkmark-outline',
       title: 'Safety Centre & Guidelines',
       subtitle: 'Verification, blocking, reporting & 18+ safety',
-      onPress: () => router.push('/safety/index'),
+      onPress: () => router.push('/safety'),
     },
     {
       icon: 'sparkles-outline',
       title: 'ISHQYA Premium',
       subtitle: 'Transparent membership & boosts',
-      onPress: () => router.push('/premium/index'),
+      onPress: () => router.push('/premium'),
     },
   ];
 

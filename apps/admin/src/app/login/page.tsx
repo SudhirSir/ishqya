@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Lock, Mail } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import { IshqyaLogo } from '@/components/IshqyaLogo';
 import { adminFetch } from '@/lib/api';
 
@@ -21,6 +21,7 @@ type LoginForm = z.infer<typeof loginSchema>;
 export default function AdminLoginPage() {
   const router = useRouter();
   const [mfaRequired, setMfaRequired] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [forgotNotice, setForgotNotice] = useState(false);
 
@@ -100,11 +101,23 @@ export default function AdminLoginPage() {
             <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#241C29] px-3.5 py-2.5">
               <Lock className="w-4 h-4 text-[#B8AEBB]" />
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 placeholder="••••••••••••"
                 {...register('password')}
                 className="w-full bg-transparent text-sm text-white focus:outline-none"
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="text-[#B8AEBB] hover:text-white transition"
+              >
+                {showPassword ? (
+                  <EyeOff className="w-4 h-4" />
+                ) : (
+                  <Eye className="w-4 h-4" />
+                )}
+              </button>
             </div>
             {errors.password && (
               <p className="text-xs text-red-400">{errors.password.message}</p>
