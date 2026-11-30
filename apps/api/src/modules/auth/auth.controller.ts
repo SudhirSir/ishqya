@@ -1,4 +1,16 @@
-import { Body, Controller, HttpCode, HttpStatus, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Query,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import { type Request, type Response } from 'express';
 import {
   AuthUserPayload,
   CurrentUser,
@@ -30,6 +42,24 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   googleAuth(@Body() dto: GoogleAuthDto) {
     return this.authService.googleAuth(dto);
+  }
+
+  @Get('google/mobile-callback')
+  async googleMobileCallback(
+    @Req() req: Request,
+    @Res() res: Response,
+    @Query('code') code?: string,
+    @Query('error') error?: string
+  ) {
+    const protocol = req.headers['x-forwarded-proto']?.toString().split(',')[0] ?? req.protocol;
+    const host = req.headers['x-forwarded-host']?.toString().split(',')[0] ?? req.get('host');
+    const redirectUri = `${protocol}://${host}/api/v1/auth/google/mobile-callback`;
+    const deepLink = await this.authService.exchangeGoogleMobileCode(
+      redirectUri,
+      code,
+      error
+    );
+    return res.redirect(deepLink);
   }
 
   @Post('refresh')

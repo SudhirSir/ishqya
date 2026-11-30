@@ -359,6 +359,55 @@ export class AuthService {
     };
   }
 
+  async exchangeGoogleMobileCode(
+    redirectUri: string,
+    code?: string,
+    oauthError?: string
+  ): Promise<string> {
+    if (oauthError || !code) {
+      return `ishqya://auth?error=${encodeURIComponent(oauthError ?? 'missing_code')}`;
+    }
+
+    const clientId = (this.config.get<string>('GOOGLE_CLIENT_ID') ?? '').split(',')[0]?.trim();
+    const clientSecret = this.config.get<string>('GOOGLE_CLIENT_SECRET') ?? '';
+    if (!clientId || !clientSecret) {
+      return 'ishqya://auth?error=google_oauth_not_configured';
+    }
+
+    try {
+      const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          code,
+          client_id: clientId,
+          client_secret: clientSecret,
+          redirect_uri: redirectUri,
+          grant_type: 'authorization_code',
+        }).toString(),
+      });
+
+      const data = (await tokenRes.json()) as {
+        id_token?: string;
+        access_token?: string;
+        error?: string;
+        error_description?: string;
+      };
+
+      if (!tokenRes.ok || (!data.id_token && !data.access_token)) {
+        const msg = data.error_description ?? data.error ?? 'token_exchange_failed';
+        return `ishqya://auth?error=${encodeURIComponent(msg)}`;
+      }
+
+      const params = new URLSearchParams();
+      if (data.id_token) params.set('id_token', data.id_token);
+      if (data.access_token) params.set('access_token', data.access_token);
+      return `ishqya://auth?${params.toString()}`;
+    } catch {
+      return 'ishqya://auth?error=token_exchange_error';
+    }
+  }
+
   async refreshTokens(refreshToken: string): Promise<{
     accessToken: string;
     refreshToken: string;

@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import * as Linking from 'expo-linking';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { GlassCard } from '@/components/ui/GlassCard';
@@ -104,7 +105,10 @@ export default function LoginScreen() {
 
   const [googleLoading, setGoogleLoading] = useState(false);
   const [googleError, setGoogleError] = useState<string | null>(null);
-  const [pendingGoogleToken, setPendingGoogleToken] = useState<string | null>(null);
+  const [pendingGoogleTokens, setPendingGoogleTokens] = useState<{
+    idToken?: string;
+    accessToken?: string;
+  } | null>(null);
   const [pendingGoogleEmail, setPendingGoogleEmail] = useState<string | null>(null);
   const [confirmed18Plus, setConfirmed18Plus] = useState(false);
 
@@ -123,37 +127,79 @@ export default function LoginScreen() {
     }
   };
 
-  const completeGoogleSignIn = async (
-    googleAccessToken: string,
-    agePayload?: { birthYear: number; isAgeConfirmed: boolean }
-  ) => {
-    const res = await apiClient.googleAuth({
-      accessToken: googleAccessToken,
-      ...agePayload,
-    });
-
-    if ('requiresAgeConfirmation' in res && res.requiresAgeConfirmation) {
-      setPendingGoogleToken(googleAccessToken);
-      setPendingGoogleEmail(res.googleProfile.email);
-      return;
-    }
-
-    if ('accessToken' in res) {
-      setSession({
-        accessToken: res.accessToken,
-        refreshToken: res.refreshToken,
-        userId: res.user.id,
+  const completeGoogleSignIn = useCallback(
+    async (
+      googleTokens: { idToken?: string; accessToken?: string },
+      agePayload?: { birthYear: number; isAgeConfirmed: boolean }
+    ) => {
+      const res = await apiClient.googleAuth({
+        ...googleTokens,
+        ...agePayload,
       });
-      setAgeConfirmed(res.user.isAgeConfirmed);
-      if (res.isNewUser || !res.user.onboardingComplete) {
-        beginOnboarding();
-        router.replace('/(onboarding)/profile');
-      } else {
-        completeAuth();
-        router.replace('/(tabs)/home');
+
+      if ('requiresAgeConfirmation' in res && res.requiresAgeConfirmation) {
+        setPendingGoogleTokens(googleTokens);
+        setPendingGoogleEmail(res.googleProfile.email);
+        return;
       }
-    }
-  };
+
+      if ('accessToken' in res) {
+        setSession({
+          accessToken: res.accessToken,
+          refreshToken: res.refreshToken,
+          userId: res.user.id,
+        });
+        setAgeConfirmed(res.user.isAgeConfirmed);
+        if (res.isNewUser || !res.user.onboardingComplete) {
+          beginOnboarding();
+          router.replace('/(onboarding)/profile');
+        } else {
+          completeAuth();
+          router.replace('/(tabs)/home');
+        }
+      }
+    },
+    [beginOnboarding, completeAuth, router, setAgeConfirmed, setSession]
+  );
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+
+    const handleDeepLink = async (url: string | null) => {
+      if (!url || !url.startsWith('ishqya://auth')) return;
+      const queryPart = url.split('?')[1] ?? '';
+      const params = new URLSearchParams(queryPart);
+      const oauthError = params.get('error');
+      const idToken = params.get('id_token') ?? undefined;
+      const accessToken = params.get('access_token') ?? undefined;
+
+      if (oauthError) {
+        setGoogleLoading(false);
+        setGoogleError(`Google sign-in failed: ${oauthError}`);
+        return;
+      }
+      if (!idToken && !accessToken) return;
+
+      setGoogleLoading(true);
+      setGoogleError(null);
+      try {
+        await completeGoogleSignIn({ idToken, accessToken });
+      } catch (err) {
+        setGoogleError((err as Error).message);
+      } finally {
+        setGoogleLoading(false);
+      }
+    };
+
+    const sub = Linking.addEventListener('url', (event) => {
+      void handleDeepLink(event.url);
+    });
+    void Linking.getInitialURL().then((url) => handleDeepLink(url));
+
+    return () => {
+      sub.remove();
+    };
+  }, [completeGoogleSignIn]);
 
   const handleGooglePress = async () => {
     setGoogleError(null);
@@ -163,17 +209,33 @@ export default function LoginScreen() {
       );
       return;
     }
+
     if (Platform.OS !== 'web') {
-      setGoogleError(
-        'Google Sign-In on native mobile requires a configured OAuth redirect scheme.'
-      );
+      const apiBase =
+        process.env.EXPO_PUBLIC_API_BASE_URL ?? 'https://ishqya.fly.dev/api/v1';
+      const callbackUrl = `${apiBase.replace(/\/+$/, '')}/auth/google/mobile-callback`;
+      const authUrl =
+        `https://accounts.google.com/o/oauth2/v2/auth` +
+        `?client_id=${encodeURIComponent(GOOGLE_CLIENT_ID)}` +
+        `&redirect_uri=${encodeURIComponent(callbackUrl)}` +
+        `&response_type=code` +
+        `&scope=${encodeURIComponent('openid email profile')}` +
+        `&prompt=select_account`;
+
+      setGoogleLoading(true);
+      try {
+        await Linking.openURL(authUrl);
+      } catch (err) {
+        setGoogleLoading(false);
+        setGoogleError((err as Error).message);
+      }
       return;
     }
 
     setGoogleLoading(true);
     try {
       const token = await requestGoogleAccessTokenOnWeb(GOOGLE_CLIENT_ID);
-      await completeGoogleSignIn(token);
+      await completeGoogleSignIn({ accessToken: token });
     } catch (err) {
       setGoogleError((err as Error).message);
     } finally {
@@ -182,13 +244,13 @@ export default function LoginScreen() {
   };
 
   const handleConfirmGoogleAge = async () => {
-    if (!pendingGoogleToken || !calculatedAge || calculatedAge < 18 || !confirmed18Plus) {
+    if (!pendingGoogleTokens || !calculatedAge || calculatedAge < 18 || !confirmed18Plus) {
       return;
     }
     setGoogleError(null);
     setGoogleLoading(true);
     try {
-      await completeGoogleSignIn(pendingGoogleToken, {
+      await completeGoogleSignIn(pendingGoogleTokens, {
         birthYear: Number(birthYear),
         isAgeConfirmed: true,
       });
@@ -254,7 +316,7 @@ export default function LoginScreen() {
         </Text>
       </GlassCard>
 
-      {pendingGoogleToken && (
+      {pendingGoogleTokens && (
         <GlassCard glow style={styles.infoCard}>
           <Text style={styles.infoTitle}>
             Confirm 18+ Age ({pendingGoogleEmail})
