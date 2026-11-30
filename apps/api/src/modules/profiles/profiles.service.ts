@@ -52,68 +52,78 @@ export class ProfilesService {
     const interestNames = (dto.interests ?? [])
       .map((i) => i.trim())
       .filter(Boolean);
+    const interestItems = interestNames
+      .map((name) => ({ name, slug: toSlug(name) }))
+      .filter((item) => Boolean(item.slug));
 
-    return this.prisma.$transaction(async (tx) => {
-      const profile = await tx.profile.upsert({
-        where: { userId },
-        create: {
-          userId,
-          displayName: dto.displayName.trim(),
-          username: normalizedUsername,
-          bio: dto.bio?.trim() ?? '',
-          genderIdentity: dto.genderIdentity ?? null,
-          languages: dto.languages ?? ['English'],
-          city: dto.city?.trim() || null,
-          onboardingComplete: dto.onboardingComplete ?? false,
-        },
-        update: {
-          displayName: dto.displayName.trim(),
-          username: normalizedUsername,
-          ...(dto.bio !== undefined ? { bio: dto.bio.trim() } : {}),
-          ...(dto.genderIdentity !== undefined
-            ? { genderIdentity: dto.genderIdentity }
-            : {}),
-          ...(dto.languages !== undefined ? { languages: dto.languages } : {}),
-          ...(dto.city !== undefined ? { city: dto.city.trim() || null } : {}),
-          ...(dto.onboardingComplete !== undefined
-            ? { onboardingComplete: dto.onboardingComplete }
-            : {}),
-        },
-      });
+    return this.prisma.$transaction(
+      async (tx) => {
+        const profile = await tx.profile.upsert({
+          where: { userId },
+          create: {
+            userId,
+            displayName: dto.displayName.trim(),
+            username: normalizedUsername,
+            bio: dto.bio?.trim() ?? '',
+            genderIdentity: dto.genderIdentity ?? null,
+            languages: dto.languages ?? ['English'],
+            city: dto.city?.trim() || null,
+            onboardingComplete: dto.onboardingComplete ?? false,
+          },
+          update: {
+            displayName: dto.displayName.trim(),
+            username: normalizedUsername,
+            ...(dto.bio !== undefined ? { bio: dto.bio.trim() } : {}),
+            ...(dto.genderIdentity !== undefined
+              ? { genderIdentity: dto.genderIdentity }
+              : {}),
+            ...(dto.languages !== undefined ? { languages: dto.languages } : {}),
+            ...(dto.city !== undefined ? { city: dto.city.trim() || null } : {}),
+            ...(dto.onboardingComplete !== undefined
+              ? { onboardingComplete: dto.onboardingComplete }
+              : {}),
+          },
+        });
 
-      if (dto.interests !== undefined) {
-        await tx.userInterest.deleteMany({ where: { profileId: profile.id } });
+        if (dto.interests !== undefined) {
+          await tx.userInterest.deleteMany({ where: { profileId: profile.id } });
 
-        for (const name of interestNames) {
-          const slug = toSlug(name);
-          if (!slug) continue;
-          const interest = await tx.interest.upsert({
-            where: { slug },
-            create: { slug, name },
-            update: {},
-          });
-          await tx.userInterest.create({
-            data: {
-              profileId: profile.id,
-              interestId: interest.id,
-            },
-          });
+          if (interestItems.length > 0) {
+            await tx.interest.createMany({
+              data: interestItems.map(({ slug, name }) => ({ slug, name })),
+              skipDuplicates: true,
+            });
+            const interests = await tx.interest.findMany({
+              where: { slug: { in: interestItems.map((i) => i.slug) } },
+              select: { id: true },
+            });
+            if (interests.length > 0) {
+              await tx.userInterest.createMany({
+                data: interests.map((interest) => ({
+                  profileId: profile.id,
+                  interestId: interest.id,
+                })),
+                skipDuplicates: true,
+              });
+            }
+          }
         }
-      }
 
-      const full = await tx.profile.findUniqueOrThrow({
-        where: { id: profile.id },
-        include: {
-          photos: { orderBy: { position: 'asc' } },
-          interests: { include: { interest: true } },
-        },
-      });
+        const full = await tx.profile.findUniqueOrThrow({
+          where: { id: profile.id },
+          include: {
+            photos: { orderBy: { position: 'asc' } },
+            interests: { include: { interest: true } },
+          },
+        });
 
-      return {
-        ...full,
-        interests: full.interests.map((ui) => ui.interest.name),
-      };
-    });
+        return {
+          ...full,
+          interests: full.interests.map((ui) => ui.interest.name),
+        };
+      },
+      { timeout: 15_000 }
+    );
   }
 
   /**
