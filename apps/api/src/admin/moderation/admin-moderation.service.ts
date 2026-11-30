@@ -166,4 +166,32 @@ export class AdminModerationService {
       return updated;
     });
   }
+
+  async listTickets() {
+    const items = await this.prisma.supportTicket.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    return { items };
+  }
+
+  async updateTicketStatus(
+    ticketId: string,
+    adminId: string,
+    status: TicketStatus
+  ) {
+    const updated = await this.prisma.supportTicket.update({
+      where: { id: ticketId },
+      data: { status, assignedAdminId: adminId },
+    });
+    await this.prisma.adminActivity.create({
+      data: {
+        adminId,
+        action: `TICKET_${status}`,
+        targetEntity: 'support_tickets',
+        targetId: ticketId,
+      },
+    });
+    return updated;
+  }
 }

@@ -1,6 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { AccountStatus, ReportStatus, RoomStatus } from '@prisma/client';
+import {
+  AccountStatus,
+  CaseSeverity,
+  ReportStatus,
+  RoomStatus,
+  TicketStatus,
+} from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { SubmitContactDto } from './dto/submit-contact.dto';
 
 @Injectable()
 export class ModerationService {
@@ -173,5 +180,27 @@ export class ModerationService {
       },
     });
     return { submitted: true, appealId: log.id };
+  }
+
+  async submitContact(dto: SubmitContactDto) {
+    const name = dto.name.trim();
+    const email = dto.email.trim().toLowerCase();
+    const subject = `[${dto.topic}] ${name} (${email})`.slice(0, 160);
+    const description = `From: ${name} <${email}>\nTopic: ${dto.topic}\n\n${dto.message.trim()}`.slice(
+      0,
+      2000
+    );
+
+    const ticket = await this.prisma.supportTicket.create({
+      data: {
+        subject,
+        description,
+        status: TicketStatus.OPEN,
+        priority:
+          dto.topic === 'Safety' ? CaseSeverity.HIGH : CaseSeverity.MEDIUM,
+      },
+    });
+
+    return { submitted: true, ticketId: ticket.id };
   }
 }

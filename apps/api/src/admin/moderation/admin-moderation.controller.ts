@@ -93,4 +93,21 @@ export class AdminModerationController {
       reason
     );
   }
+
+  @Get('tickets')
+  @RequirePermissions(ADMIN_PERMISSIONS.MODERATION_VIEW)
+  listTickets() {
+    return this.modService.listTickets();
+  }
+
+  @Post('tickets/:ticketId/status')
+  @RequirePermissions(ADMIN_PERMISSIONS.MODERATION_ACTION)
+  @HttpCode(HttpStatus.OK)
+  updateTicketStatus(
+    @CurrentAdmin() admin: AdminPrincipal,
+    @Param('ticketId', ParseUUIDPipe) ticketId: string,
+    @Body('status') status: TicketStatus
+  ) {
+    return this.modService.updateTicketStatus(ticketId, admin.adminId, status);
+  }
 }

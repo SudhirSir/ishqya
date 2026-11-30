@@ -179,6 +179,19 @@ export const webApi = {
     return apiFetch('/auth/logout', { method: 'POST' });
   },
 
+  submitContact(payload: {
+    name: string;
+    email: string;
+    topic: string;
+    message: string;
+  }) {
+    return apiFetch<{ submitted: boolean; ticketId: string }>('/contact', {
+      method: 'POST',
+      auth: false,
+      body: JSON.stringify(payload),
+    });
+  },
+
   getMyProfile() {
     return apiFetch<{
       id: string;

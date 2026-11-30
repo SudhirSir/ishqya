@@ -45,6 +45,7 @@ type SectionKey =
   | 'matches'
   | 'messages'
   | 'moderation'
+  | 'tickets'
   | 'verification'
   | 'payments'
   | 'subscriptions'
@@ -74,6 +75,7 @@ const NAV_ITEMS: { key: SectionKey; label: string; icon: React.ComponentType<{ c
   { key: 'matches', label: 'Matches', icon: Heart },
   { key: 'messages', label: 'Messages', icon: MessageSquare },
   { key: 'moderation', label: 'Moderation', icon: ShieldAlert },
+  { key: 'tickets', label: 'Contact Inbox', icon: MessageSquare },
   { key: 'verification', label: 'Verification', icon: CheckCircle2 },
   { key: 'payments', label: 'Payments', icon: CreditCard },
   { key: 'subscriptions', label: 'Subscriptions', icon: Activity },
@@ -250,6 +252,22 @@ export default function AdminConsolePage() {
         }[];
       }>('/admin/moderation/reports'),
     enabled: Boolean(meQuery.data) && section === 'moderation',
+  });
+
+  const ticketsQuery = useQuery({
+    queryKey: ['admin-tickets'],
+    queryFn: () =>
+      adminFetch<{
+        items: {
+          id: string;
+          subject: string;
+          description: string;
+          status: string;
+          priority: string;
+          createdAt: string;
+        }[];
+      }>('/admin/moderation/tickets'),
+    enabled: Boolean(meQuery.data) && section === 'tickets',
   });
 
   const verificationQuery = useQuery({
@@ -908,6 +926,71 @@ export default function AdminConsolePage() {
                     Reject
                   </button>
                 </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* CONTACT INBOX / SUPPORT TICKETS */}
+        {section === 'tickets' && (
+          <div className="space-y-4">
+            {ticketsQuery.data?.items.length === 0 && (
+              <div className="rounded-2xl border border-white/10 bg-[#191520] p-6 text-sm text-[#B8AEBB]">
+                No contact inquiries yet.
+              </div>
+            )}
+            {ticketsQuery.data?.items.map((t) => (
+              <div
+                key={t.id}
+                className="rounded-2xl border border-white/10 bg-[#191520] p-5 flex flex-wrap items-start justify-between gap-4"
+              >
+                <div className="space-y-2 max-w-2xl">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-[#FF3D71]/20 px-2.5 py-0.5 text-xs text-[#FF7EB3]">
+                      {t.priority}
+                    </span>
+                    <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs text-[#B8AEBB]">
+                      {t.status}
+                    </span>
+                    <span className="text-xs text-[#B8AEBB]">
+                      {new Date(t.createdAt).toLocaleString()}
+                    </span>
+                  </div>
+                  <p className="text-sm font-semibold text-white">{t.subject}</p>
+                  <p className="text-xs text-[#B8AEBB] whitespace-pre-wrap">
+                    {t.description}
+                  </p>
+                </div>
+                {t.status !== 'RESOLVED' && t.status !== 'CLOSED' && (
+                  <div className="flex gap-2">
+                    <button
+                      onClick={async () => {
+                        await adminFetch(`/admin/moderation/tickets/${t.id}/status`, {
+                          method: 'POST',
+                          body: JSON.stringify({ status: 'RESOLVED' }),
+                        });
+                        queryClient.invalidateQueries({ queryKey: ['admin-tickets'] });
+                        showToast('Inquiry marked as resolved.');
+                      }}
+                      className="rounded-lg bg-emerald-500/20 px-3 py-1.5 text-xs text-emerald-300"
+                    >
+                      Mark Resolved
+                    </button>
+                    <button
+                      onClick={async () => {
+                        await adminFetch(`/admin/moderation/tickets/${t.id}/status`, {
+                          method: 'POST',
+                          body: JSON.stringify({ status: 'CLOSED' }),
+                        });
+                        queryClient.invalidateQueries({ queryKey: ['admin-tickets'] });
+                        showToast('Inquiry closed.');
+                      }}
+                      className="rounded-lg bg-white/10 px-3 py-1.5 text-xs text-[#B8AEBB]"
+                    >
+                      Close
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
           </div>
