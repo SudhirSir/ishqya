@@ -17,6 +17,8 @@ import { colors, gradients } from '@/theme';
 export default function SplashScreen() {
   const router = useRouter();
   const status = useAuthStore((s) => s.status);
+  const accessToken = useAuthStore((s) => s.accessToken);
+  const hasHydrated = useAuthStore((s) => s.hasHydrated);
 
   const logoScale = useSharedValue(0.84);
   const logoOpacity = useSharedValue(0);
@@ -44,16 +46,20 @@ export default function SplashScreen() {
       false
     );
 
+    if (!hasHydrated) return;
+
     const timer = setTimeout(() => {
-      if (status === 'authenticated') {
+      if (status === 'authenticated' || (accessToken && status !== 'onboarding')) {
         router.replace('/(tabs)/home');
+      } else if (accessToken && status === 'onboarding') {
+        router.replace('/(onboarding)/profile');
       } else {
         router.replace('/(auth)/welcome');
       }
     }, 1700);
 
     return () => clearTimeout(timer);
-  }, [logoOpacity, logoScale, pulseOpacity, pulseScale, router, status]);
+  }, [accessToken, hasHydrated, logoOpacity, logoScale, pulseOpacity, pulseScale, router, status]);
 
   const logoStyle = useAnimatedStyle(() => ({
     opacity: logoOpacity.value,
