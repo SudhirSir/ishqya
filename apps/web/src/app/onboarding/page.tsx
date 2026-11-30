@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Sparkles } from 'lucide-react';
 import { webApi } from '@/lib/api';
@@ -23,7 +23,14 @@ const LANGUAGES = ['English', 'Hindi', 'Tamil', 'Telugu', 'Kannada', 'Bengali', 
 
 export default function WebOnboardingPage() {
   const router = useRouter();
+  const accessToken = useWebAuthStore((s) => s.accessToken);
   const setOnboardingComplete = useWebAuthStore((s) => s.setOnboardingComplete);
+
+  useEffect(() => {
+    if (!accessToken) {
+      router.replace('/auth');
+    }
+  }, [accessToken, router]);
 
   const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
